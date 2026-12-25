@@ -5,7 +5,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 from thautism.levels import Levels, earned_level
-from thautism.onboarding import verify_member
+from thautism.onboarding import setup_problems, verify_member
 from thautism.store import Store
 
 
@@ -28,6 +28,7 @@ CONFIG = dict(unverified_role=1, verified_role=2, level0_role=3, level2_role=4,
 
 def setup():
     store = Store(":memory:")
+    unittest.addModuleCleanup(store.db.close)
     store.save_settings(1, intro_channel=9, **CONFIG)
     guild = NS(id=1, get_role=ROLES.get, afk_channel=None, voice_channels=[], stage_channels=[])
     return store, guild
@@ -94,6 +95,19 @@ class Verify(unittest.TestCase):
         asyncio.run(verify_member(interaction))
         self.assertEqual(ids(member), [2, 3])
         self.assertTrue(interaction.response.send_message.call_args.kwargs["ephemeral"])
+
+
+class Status(unittest.TestCase):
+    def guild(self, assignable=True):
+        return NS(me=NS(guild_permissions=NS(manage_roles=True)), get_channel=lambda i: NS(),
+                  get_role=lambda i: NS(is_assignable=lambda: assignable))
+
+    def test_reports_nothing_when_ready(self):
+        self.assertEqual(setup_problems(self.guild(), dict(CONFIG, intro_channel=9)), [])
+
+    def test_reports_missing_intro_and_role_order(self):
+        problems = setup_problems(self.guild(False), dict(CONFIG, intro_channel=None))
+        self.assertEqual(len(problems), 7)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 """Run with: python -m thautism"""
-import importlib.util
 import os
 
 import discord
@@ -21,9 +20,6 @@ class Bot(commands.Bot):
     async def setup_hook(self):
         await self.add_cog(Onboarding(self))
         await self.add_cog(Levels(self))
-        # Optional games are loaded when their folder is present.
-        if importlib.util.find_spec("thautism.go") is not None:
-            await self.load_extension("thautism.go")
         guild_id = os.getenv("GUILD_ID")
         if guild_id:
             guild = discord.Object(id=int(guild_id))
