@@ -93,3 +93,7 @@ class Levels(commands.Cog):
     @tick.before_loop
     async def before_tick(self):
         await self.bot.wait_until_ready()
+
+
+async def setup(bot) -> None:
+    await bot.add_cog(Levels(bot))

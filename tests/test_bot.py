@@ -4,9 +4,11 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
-from thautism.levels import Levels, earned_level
-from thautism.onboarding import setup_problems, verify_member
-from thautism.store import Store
+from bot import DiscordBot
+
+from cogs.levels import Levels, earned_level
+from cogs.onboarding import setup_problems, verify_member
+from database.store import Store
 
 
 class Member:
@@ -108,6 +110,28 @@ class Status(unittest.TestCase):
     def test_reports_missing_intro_and_role_order(self):
         problems = setup_problems(self.guild(False), dict(CONFIG, intro_channel=None))
         self.assertEqual(len(problems), 7)
+
+
+class Template(unittest.TestCase):
+    def test_every_cog_loads_and_help_lists_them(self):
+        async def run():
+            bot = DiscordBot()
+            bot.store = Store(":memory:")
+            try:
+                await bot.load_cogs()
+                for name in bot.cogs:
+                    self.assertIsNotNone(bot.get_cog(name))
+                self.assertEqual(len(bot.cogs), 7)
+                context = NS(author=NS(id=1), send=AsyncMock())
+                bot.is_owner = AsyncMock(return_value=False)
+                await bot.get_cog("general").help.callback(bot.get_cog("general"), context)
+                names = [f.name for f in context.send.call_args.kwargs["embed"].fields]
+                self.assertIn("Onboarding", names)
+            finally:
+                for extension in list(bot.extensions):
+                    await bot.unload_extension(extension)
+                bot.store.db.close()
+        asyncio.run(run())
 
 
 if __name__ == "__main__":
