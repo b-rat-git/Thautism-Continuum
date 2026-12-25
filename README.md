@@ -18,20 +18,14 @@ Voice time counts only with at least one other person in the channel, never in t
 1. At https://discord.com/developers/applications create an application. On **Bot**, copy the token and turn on **Server Members Intent**.
 2. Invite it with this link, using your Application ID:
    `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=268553216`
-3. In Terminal, inside this folder:
-   ```
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   cp .env.example .env
-   open -e .env
-   python -m thautism
-   ```
-   Python 3.10 or newer is needed. The bot is online only while this window is running and the Mac is awake.
+3. In Terminal, inside this folder, run `./run.sh`. The first run creates a `.env` file and stops.
+4. Run `open -e .env`, paste the token after `DISCORD_TOKEN=`, save, then run `./run.sh` again.
+
+Python 3.10 or newer is needed. The bot is online only while this window is running and the Mac is awake.
 
 ## Set it up in your server
 1. Drag the bot's role above every role it manages.
-2. `/setup roles`, then `/setup intros`, then `/setup panel`.
+2. `/setup roles`, then `/setup intros`, then `/setup panel`. `/setup status` lists anything still missing.
 3. Lock channels with Discord permissions: hide them from @everyone and allow them for the verified role. Level and Unverified roles should not grant channel access.
 
 Do not run this alongside another bot that manages the same roles (for example an SCNX level or welcome module).

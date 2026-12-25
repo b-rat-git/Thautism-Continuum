@@ -100,3 +100,26 @@ class Onboarding(commands.GroupCog, group_name="setup", group_description="Confi
             await interaction.response.send_message("I can't post there.", ephemeral=True)
             return
         await interaction.response.send_message("Posted.", ephemeral=True)
+
+    @app_commands.command(description="Check what is still missing")
+    async def status(self, interaction: discord.Interaction):
+        problems = setup_problems(interaction.guild, self.store.settings(interaction.guild_id))
+        await interaction.response.send_message(
+            "\n".join(f"- {p}" for p in problems) or "Everything is set up.", ephemeral=True)
+
+
+def setup_problems(guild: discord.Guild, config: dict) -> list[str]:
+    """Plain-language list of what would stop the bot from working."""
+    problems = []
+    if not guild.me.guild_permissions.manage_roles:
+        problems.append("Give me the Manage Roles permission.")
+    for key, value in config.items():
+        label = key.removesuffix("_role").removesuffix("_channel")
+        if key == "intro_channel":
+            if value is None or guild.get_channel(value) is None:
+                problems.append("Pick the intro channel with `/setup intros`.")
+        elif value is None or guild.get_role(value) is None:
+            problems.append(f"The {label} role is not set. Use `/setup roles`.")
+        elif not guild.get_role(value).is_assignable():
+            problems.append(f"Drag my role above the {label} role.")
+    return problems
