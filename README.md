@@ -14,6 +14,15 @@ Building a bot that does all the things
 
 Voice time counts only with at least one other person in the channel, never in the AFK channel. Only people who join while the bot is set up are tracked. Time and messages while the bot is off are not counted, and people who join then are not tracked.
 
+## Layout
+Built on [Python-Discord-Bot-Template](https://github.com/kkrypt0nn/Python-Discord-Bot-Template) by Krypton (Apache 2.0, see `LICENSE.md`).
+
+- `bot.py` starts the bot, with logging and error handling.
+- `cogs/` holds the features: onboarding, levels, general, fun, moderation, owner and an empty template to copy.
+- `database/` stores settings, activity and warnings.
+
+Moderation commands also need the matching permissions (kick, ban, manage messages and so on) on the bot's role.
+
 ## Run it on a Mac
 1. At https://discord.com/developers/applications create an application. On **Bot**, copy the token and turn on **Server Members Intent**.
 2. Invite it with this link, using your Application ID:
@@ -32,3 +41,5 @@ Do not run this alongside another bot that manages the same roles (for example a
 
 ## Tests
 `python -m unittest discover -s tests`
+
+Docker also works: `docker compose up -d --build`.

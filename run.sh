@@ -10,4 +10,4 @@ if [ ! -f .env ]; then
   echo "Created .env. Add your bot token to it, then run ./run.sh again."
   exit 0
 fi
-exec .venv/bin/python -m thautism
+exec .venv/bin/python bot.py

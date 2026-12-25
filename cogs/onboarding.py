@@ -123,3 +123,7 @@ def setup_problems(guild: discord.Guild, config: dict) -> list[str]:
         elif not guild.get_role(value).is_assignable():
             problems.append(f"Drag my role above the {label} role.")
     return problems
+
+
+async def setup(bot) -> None:
+    await bot.add_cog(Onboarding(bot))

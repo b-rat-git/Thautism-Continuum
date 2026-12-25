@@ -1,4 +1,5 @@
 """SQLite storage: per-server settings and per-member activity."""
+import os
 import sqlite3
 
 SETTINGS = ("unverified_role", "verified_role", "level0_role", "level2_role",
@@ -6,7 +7,7 @@ SETTINGS = ("unverified_role", "verified_role", "level0_role", "level2_role",
 
 
 class Store:
-    def __init__(self, path: str = "thautism.db"):
+    def __init__(self, path: str = os.getenv("STORE_PATH", "thautism.db")):
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         columns = ", ".join(f"{name} INTEGER" for name in SETTINGS)
