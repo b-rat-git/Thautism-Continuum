@@ -1,2 +1,40 @@
 # Thautism-Continuum
-Building a bot that does all the things 
+Building a bot that does all the things
+
+## What it does
+**Onboarding.** New members get the Unverified and Level 0 roles. Pressing **Verify** gives the verified role, removes Unverified and shows a private welcome.
+
+**Level roles.** Each new level replaces the one below. Nobody is ever moved down, and level-ups are silent.
+
+| Level | How it is earned |
+|---|---|
+| 2 | 60 voice minutes, or an intro post and then 30 more messages |
+| 5 | 14+ days in the server, and 25 voice hours or 100 messages |
+| 10 | 50 voice hours |
+
+Voice time counts only with at least one other person in the channel, never in the AFK channel. Only people who join while the bot is set up are tracked. Time and messages while the bot is off are not counted, and people who join then are not tracked.
+
+## Run it on a Mac
+1. At https://discord.com/developers/applications create an application. On **Bot**, copy the token and turn on **Server Members Intent**.
+2. Invite it with this link, using your Application ID:
+   `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=268553216`
+3. In Terminal, inside this folder:
+   ```
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   cp .env.example .env
+   open -e .env
+   python -m thautism
+   ```
+   Python 3.10 or newer is needed. The bot is online only while this window is running and the Mac is awake.
+
+## Set it up in your server
+1. Drag the bot's role above every role it manages.
+2. `/setup roles`, then `/setup intros`, then `/setup panel`.
+3. Lock channels with Discord permissions: hide them from @everyone and allow them for the verified role. Level and Unverified roles should not grant channel access.
+
+Do not run this alongside another bot that manages the same roles (for example an SCNX level or welcome module).
+
+## Tests
+`python -m unittest discover -s tests`
