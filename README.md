@@ -65,6 +65,42 @@ If the bot was invited before the community tools were added, open the invite li
 
 Do not run this alongside another bot that does the same job, such as an SCNX level, welcome, sticky, log or temporary-role module.
 
+## Lovense toys (optional)
+The forward-commands cog can control members' Lovense toys through the Lovense Standard API. Without a developer token it stays roleplay-only. Toy commands to another member always need that member to press Accept.
+
+| Command | What it does |
+|---|---|
+| `/lovensepair` | Shows a private QR code to scan in Lovense Remote |
+| `/lovensestatus` | Says whether your toy is paired |
+| `/lovense` | Opens the pattern and intensity menus; add a member to ask them first |
+
+Lovense only issues QR codes if your developer dashboard has a Callback URL, and that URL must be public HTTPS. Your Mac is not reachable from the internet, so use a tunnel.
+
+### Option A: ngrok (free, fixed address)
+1. Make a free account at ngrok.com, then run `brew install ngrok`.
+2. Run `ngrok config add-authtoken YOUR_AUTHTOKEN` (token from the ngrok dashboard).
+3. In the ngrok dashboard open Gateway > Domains and copy your dev domain, which looks like `abc123xyz.ngrok-free.dev`. It stays the same after restarts.
+4. In `.env` set `LOVENSE_DEV_TOKEN`, `LOVENSE_SALT` (a long random string), `LOVENSE_CALLBACK_PORT=8080` and `LOVENSE_PUBLIC_URL=https://YOUR_DEV_DOMAIN`.
+5. Start the bot with `./run.sh`, then in a second Terminal window run `ngrok http 8080`.
+6. In the Lovense developer dashboard set the Callback URL to `https://YOUR_DEV_DOMAIN/lovense/callback`.
+
+### Option B: Cloudflare Tunnel
+Quick test with no account: `cloudflared tunnel --url http://localhost:8080`. The address it prints changes on every restart, so you would have to update the Lovense dashboard each time.
+
+Permanent address (needs a free Cloudflare account and a domain on it):
+```
+cloudflared tunnel create thautism
+cloudflared tunnel run --url http://localhost:8080 thautism
+cloudflared tunnel route dns thautism lovense.yourdomain.com
+```
+Then set the Callback URL to `https://lovense.yourdomain.com/lovense/callback`.
+
+### Check it works
+- Start the bot first, then the tunnel. Both must stay running while members pair or send commands.
+- Test the endpoint: `curl -i -X POST https://YOUR_PUBLIC_URL/lovense/callback -d '{}'`. A `400` or `403` reply means the bot is reachable. A timeout or a tunnel error page means it is not.
+- Run `/lovensepair`, scan the code, then `/lovensestatus`.
+- Keep `LOVENSE_SALT` secret. Never commit your real `.env`.
+
 ## Tests
 `python -m unittest discover -s tests`
 
