@@ -1,0 +1,1 @@
+<contents of cog.py, ~9.5 KB>
