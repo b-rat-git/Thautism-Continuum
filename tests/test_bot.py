@@ -121,7 +121,7 @@ class Template(unittest.TestCase):
                 await bot.load_cogs()
                 for name in bot.cogs:
                     self.assertIsNotNone(bot.get_cog(name))
-                self.assertEqual(len(bot.cogs), 7)
+                self.assertEqual(len(bot.cogs), 15)
                 context = NS(author=NS(id=1), send=AsyncMock())
                 bot.is_owner = AsyncMock(return_value=False)
                 await bot.get_cog("general").help.callback(bot.get_cog("general"), context)

@@ -1,4 +1,5 @@
 """SQLite storage: per-server settings and per-member activity."""
+import json
 import os
 import sqlite3
 
@@ -20,6 +21,12 @@ class Store:
                 since_intro INTEGER NOT NULL DEFAULT 0,
                 voice_minutes INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (guild_id, user_id));
+            CREATE TABLE IF NOT EXISTS feature_config (
+                guild_id INTEGER, feature TEXT, data TEXT NOT NULL,
+                PRIMARY KEY (guild_id, feature));
+            CREATE TABLE IF NOT EXISTS records (
+                guild_id INTEGER, kind TEXT, key TEXT, data TEXT NOT NULL,
+                PRIMARY KEY (guild_id, kind, key));
         """)
 
     def settings(self, guild_id: int) -> dict:
@@ -57,3 +64,43 @@ class Store:
         with self.db:
             self.db.execute("UPDATE members SET voice_minutes=voice_minutes+1 "
                             "WHERE guild_id=? AND user_id=?", (guild_id, user_id))
+
+    # Community tools. Every row belongs to one server, so saving one server's
+    # settings can never touch another's. Read errors are raised, never treated as "empty".
+
+    def config(self, guild_id: int, feature: str) -> dict:
+        row = self.db.execute("SELECT data FROM feature_config WHERE guild_id=? AND feature=?",
+                              (guild_id, feature)).fetchone()
+        return json.loads(row["data"]) if row else {}
+
+    def save_config(self, guild_id: int, feature: str, **changes) -> dict:
+        """Merge changes into a server's settings for one feature."""
+        data = self.config(guild_id, feature) | changes
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO feature_config VALUES (?, ?, ?)",
+                            (guild_id, feature, json.dumps(data)))
+        return data
+
+    def record(self, guild_id: int, kind: str, key) -> dict | None:
+        row = self.db.execute("SELECT data FROM records WHERE guild_id=? AND kind=? AND key=?",
+                              (guild_id, kind, str(key))).fetchone()
+        return json.loads(row["data"]) if row else None
+
+    def save_record(self, guild_id: int, kind: str, key, data: dict) -> None:
+        with self.db:
+            self.db.execute("INSERT OR REPLACE INTO records VALUES (?, ?, ?, ?)",
+                            (guild_id, kind, str(key), json.dumps(data)))
+
+    def delete_record(self, guild_id: int, kind: str, key) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM records WHERE guild_id=? AND kind=? AND key=?",
+                            (guild_id, kind, str(key)))
+
+    def records(self, guild_id: int, kind: str) -> dict[str, dict]:
+        rows = self.db.execute("SELECT key, data FROM records WHERE guild_id=? AND kind=?",
+                               (guild_id, kind))
+        return {row["key"]: json.loads(row["data"]) for row in rows}
+
+    def isolated(self, guild_id: int, user_id: int) -> dict | None:
+        """The member's jail or cage record, if they are in one."""
+        return self.record(guild_id, "isolation", user_id)
