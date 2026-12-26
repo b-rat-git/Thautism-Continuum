@@ -37,6 +37,8 @@ class Levels(commands.Cog):
         row = self.store.member(member.guild.id, member.id)
         if row is None or member.joined_at is None:
             return
+        if self.store.isolated(member.guild.id, member.id):
+            return  # jail and cage hold their roles; levels catch up after release
         config = self.store.settings(member.guild.id)
         days = (datetime.now(timezone.utc) - member.joined_at).days
         level = earned_level(row["voice_minutes"], row["messages"], bool(row["intro"]),

@@ -14,19 +14,41 @@ Building a bot that does all the things
 
 Voice time counts only with at least one other person in the channel, never in the AFK channel. Only people who join while the bot is set up are tracked. Time and messages while the bot is off are not counted, and people who join then are not tracked.
 
+**Community tools.** Everything here is off until staff turn it on.
+
+| Tool | Commands | What it does |
+|---|---|---|
+| Camera policy | `/camera on`, `off`, `channel`, `exempt`, `timing` | Waits 2 minutes, warns, waits 3 more, then disconnects. Nobody is removed if the camera check or the warning fails |
+| Server log | `/serverlog channel`, `off`, `ignore`, `toggle` | Posts message, member, voice, moderation and server events |
+| Sync guard | `/syncguard on`, `off`, `exempt` | Re-syncs channels that drift from their category. Channels that were not synced when you turned it on are left alone |
+| Stickies | `/sticky set`, `remove` | Keeps one message at the bottom of a channel |
+| Voice locks | `/vc allow`, `lock`, `join`, `unlock` | Members can password-lock voice channels that staff have allowed |
+| Timed roles | `/temprole give`, `end`, `panel`, `voice` | Roles that expire, role buttons, and roles held only while in voice |
+| Jail and cage | `/jail setup`, `add`, `release`, `/cage` | Holds members in one channel and gives their roles back afterwards |
+| Channel list | `/channels list`, `export` | Lists only the channels the person asking can see |
+
+Commands also work as text: `!camera on` or `@YourBot camera on`. `/setup`, `/feedback` and `/vc` are slash only (`/vc` so passwords stay private). To see current settings, use `status` for camera, serverlog and syncguard (`/camera status`), and `list` for sticky, temprole, jail and channels (`/sticky list`).
+
+Good to know:
+- To make a guarded channel private, run `/syncguard exempt` on it first, or the guard undoes the change.
+- Camera timers start over when the bot restarts.
+- Administrators can't be jailed. Roles managed by Discord or another bot, such as Booster, can't be removed, so check that they don't open channels a jailed member shouldn't see.
+- The server log can show deleted text only for messages sent while the bot was running.
+
 ## Layout
 Built on [Python-Discord-Bot-Template](https://github.com/kkrypt0nn/Python-Discord-Bot-Template) by Krypton (Apache 2.0, see `LICENSE.md`).
 
 - `bot.py` starts the bot, with logging and error handling.
-- `cogs/` holds the features: onboarding, levels, general, fun, moderation, owner and an empty template to copy.
+- `cogs/` holds the features: onboarding, levels, the community tools, general, fun, moderation, owner and an empty template to copy.
+- `helpers.py` holds small functions the community tools share.
 - `database/` stores settings, activity and warnings.
 
 Moderation commands also need the matching permissions (kick, ban, manage messages and so on) on the bot's role.
 
 ## Run it on a Mac
-1. At https://discord.com/developers/applications create an application. On **Bot**, copy the token and turn on **Server Members Intent**.
+1. At https://discord.com/developers/applications create an application. On **Bot**, copy the token and turn on **Server Members Intent** and **Message Content Intent**. To skip the second one, set `MESSAGE_CONTENT=0` in `.env`; `!` commands stop working and logs lose message text.
 2. Invite it with this link, using your Application ID:
-   `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=268553216`
+   `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot+applications.commands&permissions=2251800102169744`
 3. In Terminal, inside this folder, run `./run.sh`. The first run creates a `.env` file and stops.
 4. Run `open -e .env`, paste the token after `DISCORD_TOKEN=`, save, then run `./run.sh` again.
 
@@ -37,7 +59,11 @@ Python 3.10 or newer is needed. The bot is online only while this window is runn
 2. `/setup roles`, then `/setup intros`, then `/setup panel`. `/setup status` lists anything still missing.
 3. Lock channels with Discord permissions: hide them from @everyone and allow them for the verified role. Level and Unverified roles should not grant channel access.
 
-Do not run this alongside another bot that manages the same roles (for example an SCNX level or welcome module).
+4. Turn on the community tools you want, one at a time: `/serverlog channel` first so you can see what happens, then the others. Run `/jail setup` before `/jail add` or `/cage`.
+
+If the bot was invited before the community tools were added, open the invite link again to give it the new permissions.
+
+Do not run this alongside another bot that does the same job, such as an SCNX level, welcome, sticky, log or temporary-role module.
 
 ## Tests
 `python -m unittest discover -s tests`

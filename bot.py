@@ -62,13 +62,9 @@ intents.presences = True
 intents = discord.Intents.default()
 intents.members = True  # join roles and level roles
 
-"""
-Uncomment this if you want to use prefix (normal) commands.
-It is recommended to use slash commands and therefore not use prefix commands.
-
-If you want to use prefix commands, make sure to also enable the intent below in the Discord developer portal.
-"""
-# intents.message_content = True
+# Needed for !text commands and for message text in the server log. Set MESSAGE_CONTENT=0
+# in .env to run without it; "@bot command" and slash commands still work.
+intents.message_content = os.getenv("MESSAGE_CONTENT", "1") != "0"
 
 # Setup both of the loggers
 
@@ -128,6 +124,8 @@ class DiscordBot(commands.Bot):
             command_prefix=commands.when_mentioned_or(os.getenv("PREFIX") or "!"),
             intents=intents,
             help_command=None,
+            max_messages=10_000,  # how far back the server log can show deleted text
+            allowed_mentions=discord.AllowedMentions(everyone=False, roles=False),
         )
         """
         This creates custom bot variables so that we can access these variables in cogs more easily.
@@ -251,6 +249,8 @@ class DiscordBot(commands.Bot):
         :param context: The context of the normal command that failed executing.
         :param error: The error that has been faced.
         """
+        if isinstance(error, commands.CommandNotFound):
+            return
         if isinstance(error, commands.CommandOnCooldown):
             minutes, seconds = divmod(error.retry_after, 60)
             hours, minutes = divmod(minutes, 60)
@@ -259,12 +259,12 @@ class DiscordBot(commands.Bot):
                 description=f"**Please slow down** - You can use this command again in {f'{round(hours)} hours' if round(hours) > 0 else ''} {f'{round(minutes)} minutes' if round(minutes) > 0 else ''} {f'{round(seconds)} seconds' if round(seconds) > 0 else ''}.",
                 color=0xE02B2B,
             )
-            await context.send(embed=embed)
+            await context.send(embed=embed, ephemeral=True)
         elif isinstance(error, commands.NotOwner):
             embed = discord.Embed(
                 description="You are not the owner of the bot!", color=0xE02B2B
             )
-            await context.send(embed=embed)
+            await context.send(embed=embed, ephemeral=True)
             if context.guild:
                 self.logger.warning(
                     f"{context.author} (ID: {context.author.id}) tried to execute an owner only command in the guild {context.guild.name} (ID: {context.guild.id}), but the user is not an owner of the bot."
@@ -280,7 +280,7 @@ class DiscordBot(commands.Bot):
                 + "` to execute this command!",
                 color=0xE02B2B,
             )
-            await context.send(embed=embed)
+            await context.send(embed=embed, ephemeral=True)
         elif isinstance(error, commands.BotMissingPermissions):
             embed = discord.Embed(
                 description="I am missing the permission(s) `"
@@ -288,7 +288,7 @@ class DiscordBot(commands.Bot):
                 + "` to fully perform this command!",
                 color=0xE02B2B,
             )
-            await context.send(embed=embed)
+            await context.send(embed=embed, ephemeral=True)
         elif isinstance(error, commands.MissingRequiredArgument):
             embed = discord.Embed(
                 title="Error!",
@@ -296,8 +296,14 @@ class DiscordBot(commands.Bot):
                 description=str(error).capitalize(),
                 color=0xE02B2B,
             )
-            await context.send(embed=embed)
+            await context.send(embed=embed, ephemeral=True)
+        elif isinstance(error, (commands.UserInputError, commands.CheckFailure)):
+            await context.send(
+                embed=discord.Embed(description=str(error) or "You can't use that here.",
+                                    color=0xE02B2B), ephemeral=True)
         else:
+            await context.send("Something went wrong. Check my permissions and role order, "
+                               "then try again.", ephemeral=True)
             raise error
 
 
@@ -305,7 +311,13 @@ def main() -> None:
     token = os.getenv("DISCORD_TOKEN")
     if not token:
         raise SystemExit("Put DISCORD_TOKEN in a .env file first. See README.md.")
-    DiscordBot().run(token)
+    try:
+        DiscordBot().run(token)
+    except discord.PrivilegedIntentsRequired:
+        raise SystemExit(
+            "In the Discord developer portal, open your app, then Bot, and turn on Server Members "
+            "Intent and Message Content Intent. To run without text commands, set "
+            "MESSAGE_CONTENT=0 in .env.") from None
 
 
 if __name__ == "__main__":
