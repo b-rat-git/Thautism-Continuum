@@ -25,7 +25,7 @@ ACTIONS = {
     "slap": "slaps", "tickle": "tickles", "cuddle": "cuddles",
     "feed": "feeds", "bite": "bites", "handhold": "holds hands with",
     "highfive": "high-fives", "wave": "waves at", "yeet": "yeets",
-    "punch": "punches", "kick": "kicks", "peck": "pecks",
+    "punch": "punches", "peck": "pecks",
 }
 REACTIONS = ["blush", "cry", "laugh", "happy", "smug", "pout", "shrug",
              "dance", "sleep", "wink", "facepalm", "bored", "stare", "think"]
