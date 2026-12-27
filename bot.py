@@ -21,6 +21,7 @@ from discord.ext import commands, tasks
 from discord.ext.commands import Context
 from dotenv import load_dotenv
 
+from core import server_config
 from database import DatabaseManager
 from database.store import Store
 
@@ -139,6 +140,11 @@ class DiscordBot(commands.Bot):
         self.database = None
         self.bot_prefix = os.getenv("PREFIX") or "!"
         self.store = Store()
+        # Seed unset per-guild settings from data/server_config.json, so a
+        # fresh database starts out configured from the first start.
+        seeded = server_config.seed_from_file(self.store)
+        if seeded:
+            self.logger.info("Seeded %d settings from data/server_config.json", len(seeded))
         self.invite_link = os.getenv("INVITE_LINK")
 
     async def init_db(self) -> None:

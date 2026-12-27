@@ -39,11 +39,41 @@ Good to know:
 Built on [Python-Discord-Bot-Template](https://github.com/kkrypt0nn/Python-Discord-Bot-Template) by Krypton (Apache 2.0, see `LICENSE.md`).
 
 - `bot.py` starts the bot, with logging and error handling.
+- `cogs/` holds the features: onboarding, levels, general, fun, moderation, owner, catalog, embeds and an empty template to copy.
+- `core/` is the engine: the command catalog loader, the dispatcher that maps commands to handlers, and the embed script renderer.
 - `cogs/` holds the features: onboarding, levels, the community tools, general, fun, moderation, owner and an empty template to copy.
 - `helpers.py` holds small functions the community tools share.
 - `database/` stores settings, activity and warnings.
+- `data/catalog.json` is the command body: every planned command with its category, description, required permissions, and whether it is implemented yet.
 
 Moderation commands also need the matching permissions (kick, ban, manage messages and so on) on the bot's role.
+
+## Command catalog
+The catalog in `data/catalog.json` is the source of truth for the command tree. `/catalog` lists every category with a built/planned count, and `/catalog moderation` lists that category's commands. ✅ means a handler exists; ⬜ means it is planned.
+
+To implement a catalog command, write a handler and tag it with its path:
+
+```python
+from core import dispatcher
+
+@dispatcher.handles("ban")
+@dispatcher.requires("ban")   # permission check straight from the catalog
+async def ban(context, member, reason=None): ...
+```
+
+Handlers whose path is not in the catalog are rejected at import, and permissions always come from the catalog entry, so they never drift from the plan.
+
+## Embed scripts
+`/embed send` posts a message built from a script:
+
+```
+/embed send {embed} {title: Welcome to {guild.name}} {color: #5F828D} {field: Joined && {user.joined_at} && inline} {footer: {guild.name}} {timestamp}
+```
+
+- Nodes are `{name: value}`; `&&` splits a node into parts; `\n` is a line break on one line.
+- Placeholders such as `{user.mention}` and `{guild.count}` fill in from the context.
+- `{content: text}` sets message text; `{button: ...}` adds buttons; `--delete_after <seconds>` deletes the message later.
+- Up to 10 embeds per message; invalid image URLs are ignored.
 
 ## Run it on a Mac
 1. At https://discord.com/developers/applications create an application. On **Bot**, copy the token and turn on **Server Members Intent** and **Message Content Intent**. To skip the second one, set `MESSAGE_CONTENT=0` in `.env`; `!` commands stop working and logs lose message text.
@@ -100,6 +130,11 @@ Then set the Callback URL to `https://lovense.yourdomain.com/lovense/callback`.
 - Test the endpoint: `curl -i -X POST https://YOUR_PUBLIC_URL/lovense/callback -d '{}'`. A `400` or `403` reply means the bot is reachable. A timeout or a tunnel error page means it is not.
 - Run `/lovensepair`, scan the code, then `/lovensestatus`.
 - Keep `LOVENSE_SALT` secret. Never commit your real `.env`.
+
+## Server configuration
+`data/server_config.example.json` is the template: role and channel ids, XP settings, moderation rules and member-facing texts. Copy it to `data/server_config.json` (gitignored, so your server's real ids never reach the repo), fill in your values, and the bot seeds any unset `/setup` settings from it on startup — it never overwrites settings you changed yourself. Set `SERVER_CONFIG_PATH` to load the file from somewhere else.
+
+Texts keep their SCNX-style placeholders (`%mention%`); `core.server_config.translate` converts them to embed-engine placeholders (`{user.mention}`) when a cog renders them.
 
 ## Tests
 `python -m unittest discover -s tests`
