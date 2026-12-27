@@ -18,10 +18,39 @@ Voice time counts only with at least one other person in the channel, never in t
 Built on [Python-Discord-Bot-Template](https://github.com/kkrypt0nn/Python-Discord-Bot-Template) by Krypton (Apache 2.0, see `LICENSE.md`).
 
 - `bot.py` starts the bot, with logging and error handling.
-- `cogs/` holds the features: onboarding, levels, general, fun, moderation, owner and an empty template to copy.
+- `cogs/` holds the features: onboarding, levels, general, fun, moderation, owner, catalog, embeds and an empty template to copy.
+- `core/` is the engine: the command catalog loader, the dispatcher that maps commands to handlers, and the embed script renderer.
 - `database/` stores settings, activity and warnings.
+- `data/catalog.json` is the command body: every planned command with its category, description, required permissions, and whether it is implemented yet.
 
 Moderation commands also need the matching permissions (kick, ban, manage messages and so on) on the bot's role.
+
+## Command catalog
+The catalog in `data/catalog.json` is the source of truth for the command tree. `/catalog` lists every category with a built/planned count, and `/catalog moderation` lists that category's commands. ✅ means a handler exists; ⬜ means it is planned.
+
+To implement a catalog command, write a handler and tag it with its path:
+
+```python
+from core import dispatcher
+
+@dispatcher.handles("ban")
+@dispatcher.requires("ban")   # permission check straight from the catalog
+async def ban(context, member, reason=None): ...
+```
+
+Handlers whose path is not in the catalog are rejected at import, and permissions always come from the catalog entry, so they never drift from the plan.
+
+## Embed scripts
+`/embed send` posts a message built from a script:
+
+```
+/embed send {embed} {title: Welcome to {guild.name}} {color: #5F828D} {field: Joined && {user.joined_at} && inline} {footer: {guild.name}} {timestamp}
+```
+
+- Nodes are `{name: value}`; `&&` splits a node into parts; `\n` is a line break on one line.
+- Placeholders such as `{user.mention}` and `{guild.count}` fill in from the context.
+- `{content: text}` sets message text; `{button: ...}` adds buttons; `--delete_after <seconds>` deletes the message later.
+- Up to 10 embeds per message; invalid image URLs are ignored.
 
 ## Run it on a Mac
 1. At https://discord.com/developers/applications create an application. On **Bot**, copy the token and turn on **Server Members Intent**.
