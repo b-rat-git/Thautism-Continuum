@@ -4,3 +4,4 @@ __pycache__/
 *.db
 *.db-*
 discord.log
+data/server_config.json
