@@ -71,7 +71,7 @@ Do not run this alongside another bot that manages the same roles (for example a
 ## Server configuration
 `data/server_config.example.json` is the template: role and channel ids, XP settings, moderation rules and member-facing texts. Copy it to `data/server_config.json` (gitignored, so your server's real ids never reach the repo), fill in your values, and the bot seeds any unset `/setup` settings from it on startup — it never overwrites settings you changed yourself. Set `SERVER_CONFIG_PATH` to load the file from somewhere else.
 
-Texts keep their SCNX-style placeholders (`%mention%`); `core.server_config.translate` converts them to embed-engine placeholders (`{user.mention}`) when a cog renders them.
+The welcomer and moderation cogs read the file directly. Welcomer posts a random join message (with the Say-hi button) to the welcome channel, deletes it when the member leaves, announces boosts and unboosts, and gives the boost role. Moderation enforces the blacklisted words with the configured action and logs to the log channel. Everything only applies to the guild named in the file. Texts keep their SCNX-style placeholders (`%mention%`); `core.server_config.translate` converts them to embed-engine placeholders (`{user.mention}`) when a cog renders them.
 
 ## Tests
 `python -m unittest discover -s tests`

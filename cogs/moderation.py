@@ -6,6 +6,7 @@ Description:
 Version: 6.6.0
 """
 
+import logging
 import os
 from datetime import datetime
 
@@ -14,10 +15,55 @@ from discord import app_commands
 from discord.ext import commands
 from discord.ext.commands import Context
 
+log = logging.getLogger(__name__)
+
 
 class Moderation(commands.Cog, name="moderation"):
     def __init__(self, bot) -> None:
         self.bot = bot
+
+    def moderation_config(self) -> dict:
+        """The moderation section of the server config, if one is loaded."""
+        config = getattr(self.bot, "server_config", None) or {}
+        return config.get("moderation", {}) if config else {}
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message) -> None:
+        """Enforce the configured blacklisted words."""
+        config = getattr(self.bot, "server_config", None) or {}
+        moderation = self.moderation_config()
+        words = moderation.get("blacklisted_words") or []
+        if (not words or message.guild is None or message.author.bot
+                or message.guild.id != config.get("guild_id")):
+            return
+        author = message.author
+        perms = getattr(author, "guild_permissions", None)
+        if perms is not None and getattr(perms, "administrator", False):
+            return
+        content = message.content.lower()
+        if not any(word.lower() in content for word in words):
+            return
+        action = moderation.get("action_on_blacklisted_word")
+        log_channel = message.guild.get_channel(moderation.get("log_channel") or 0)
+        if log_channel is not None:
+            embed = discord.Embed(
+                title="Blacklisted word",
+                description=f"{author.mention} posted a blacklisted word in "
+                            f"{message.channel.mention}.",
+                color=0xBEBEFE,
+            )
+            embed.add_field(name="Action", value=action or "none")
+            try:
+                await log_channel.send(embed=embed)
+            except discord.HTTPException:
+                log.warning("Could not post to the log channel", exc_info=True)
+        if action == "kick":
+            try:
+                await message.delete(reason="Blacklisted word")
+                await author.kick(reason="Blacklisted word")
+            except discord.HTTPException:
+                log.warning("Could not kick %s for a blacklisted word", author.id,
+                            exc_info=True)
 
     @commands.hybrid_command(
         name="kick",

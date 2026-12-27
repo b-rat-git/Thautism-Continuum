@@ -60,7 +60,7 @@ class ConfigError(ValueError):
 
 
 def translate(text: str) -> str:
-    """Convert SCNX placeholders in a captured text to engine placeholders."""
+    """Convert SCNX placeholders in a config text to engine placeholders."""
     for token in _SORTED_PLACEHOLDERS:
         if token in text:
             text = text.replace(token, SCNX_PLACEHOLDERS[token])
@@ -123,3 +123,11 @@ def seed_from_file(store, path: str | None = None) -> dict[str, int]:
     except FileNotFoundError:
         return {}
     return seed(store, config)
+
+
+def load_or_empty(path: str | None = None) -> dict[str, Any]:
+    """The parsed config, or an empty dict when no file is present."""
+    try:
+        return load(path)
+    except FileNotFoundError:
+        return {}
