@@ -21,7 +21,7 @@ def earned_level(voice_minutes: int, messages: int, intro: bool, since_intro: in
     return 0
 
 
-class Levels(commands.Cog):
+class Levels(commands.Cog, name="levels"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.store = bot.store

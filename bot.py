@@ -145,6 +145,8 @@ class DiscordBot(commands.Bot):
         seeded = server_config.seed_from_file(self.store)
         if seeded:
             self.logger.info("Seeded %d settings from data/server_config.json", len(seeded))
+        # The full config, for cogs that read texts, channels and rules from it.
+        self.server_config = server_config.load_or_empty()
         self.invite_link = os.getenv("INVITE_LINK")
 
     async def init_db(self) -> None:
