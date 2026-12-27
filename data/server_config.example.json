@@ -1,0 +1,214 @@
+{
+  "schema": 1,
+  "guild_id": 1000000000000000000,
+  "source": "Template. Copy to data/server_config.json (gitignored), replace the placeholder ids with your server's real ids and the sample texts with your own. The bot seeds unset /setup settings from that file at startup.",
+  "onboarding": {
+    "unverified_role": 1000000000000000101,
+    "verified_role": 1000000000000000102,
+    "intro_channel": 1000000000000000103,
+    "join_roles": [1000000000000000101, 1000000000000000104],
+    "join_gate": {
+      "min_account_age_days": 3,
+      "require_profile_picture": true,
+      "ignore_bots": true
+    },
+    "verification": {
+      "type": "button",
+      "captcha_level": "medium",
+      "max_retries": 3,
+      "retry_cooldown": "1m",
+      "action_on_fail": "mute",
+      "action_on_fail_duration": "1h",
+      "log_channel": 1000000000000000105,
+      "captcha_message": "Welcome %mention%! Press the button to verify.",
+      "cooldown_message": "Please wait %t% before trying again."
+    }
+  },
+  "levels": {
+    "level0_role": 1000000000000000104,
+    "level2_role": 1000000000000000106,
+    "level5_role": 1000000000000000107,
+    "level10_role": 1000000000000000108,
+    "xp": {
+      "min": 25,
+      "max": 65,
+      "voice_per_minute": 10,
+      "cooldown": 0,
+      "curve": "exponential",
+      "maximum_level": 10,
+      "reset_on_leave": true,
+      "start_from_zero": true,
+      "only_top_level_role": true
+    },
+    "level_up_channel": 1000000000000000109,
+    "leaderboard": {
+      "channel": 1000000000000000109,
+      "max_amount": 15,
+      "sort_by": "xp"
+    },
+    "blacklisted_roles": [1000000000000000110],
+    "role_multipliers": {
+      "1000000000000000106": 0.65,
+      "1000000000000000107": 1.5
+    },
+    "channel_multipliers": {
+      "1000000000000000111": 1.5,
+      "1000000000000000112": 0.2
+    },
+    "strings": {
+      "user_not_found": "We do not have any records of this user",
+      "profile_embed": {
+        "title": "%username%'s Profile",
+        "description": "You can find %username%'s profile here.",
+        "messages": "Message-Count",
+        "xp": "XP",
+        "level": "Level",
+        "joinedAt": "Joined server",
+        "roleFactor": "Role Factor(s)",
+        "color": "GREEN"
+      },
+      "leaderboard_embed": {
+        "title": "Leaderboard",
+        "description": "You can find the level of every user here",
+        "and_x_more_people": "And %count% other members",
+        "more_level": "More Levels",
+        "x_levels_are_not_shown": "And %count% Level are not being displayed",
+        "your_level": "Your Level",
+        "you_are_level_x_with_x_xp": "You are currently on Level %level% with %xp% XP.",
+        "joinedAt": "Joined server",
+        "color": "GREEN"
+      },
+      "live_leaderboard_embed": {
+        "title": "Live Leaderboard",
+        "description": "Find all the users levels here. Updated every five minutes.",
+        "color": "GREEN",
+        "button": "Show my level"
+      },
+      "leaderboard_button_answer": "Hi %name%, you are currently on level %level% with %userXP%/%nextLevelXP% XP.",
+      "level_up_message": "Level Up! Your new level is %newLevel%!",
+      "level_up_message_with_reward": "Level Up! Your new level is %newLevel%! You received %role%."
+    },
+    "random_levelup_messages": [
+      "Movin' on up! %mention% reached level %newLevel%!"
+    ]
+  },
+  "welcomer": {
+    "welcome_channel": 1000000000000000113,
+    "boost": {
+      "role": 1000000000000000114,
+      "channel": 1000000000000000115,
+      "message": "Thanks for boosting, %mention%!"
+    },
+    "unboost_message": "Sorry to see the boost go, %mention%. We are now at level %guildLevel% with %guildMemberCount% members.",
+    "random_messages": {
+      "join": [
+        "Welcome to the server, %mention%!",
+        "Look who finally joined, %mention%!"
+      ],
+      "leave": [
+        "See you around, %username%."
+      ]
+    },
+    "welcome_button": {
+      "label": "Say hi",
+      "channel": 1000000000000000113,
+      "message": "%clickUserMention% welcomes %userMention%"
+    },
+    "join_image": {
+      "background_url": "https://example.com/welcome-background.png",
+      "background_color": "#555555",
+      "darken_background": true,
+      "elements": [
+        {
+          "x": 56.5,
+          "y": 72,
+          "type": "IMAGE",
+          "radius": 155,
+          "rounded": true,
+          "imageParam": "%memberProfilePictureUrl%"
+        },
+        {
+          "x": 140,
+          "y": 7,
+          "text": "WELCOME",
+          "type": "TEXT",
+          "width": 500,
+          "fontName": "Sans",
+          "fontSize": 70,
+          "fontColor": "#e6d3d3",
+          "fontType": "fixed-width",
+          "textAlign": "center"
+        },
+        {
+          "x": 281,
+          "y": 247,
+          "text": "%tag%",
+          "type": "TEXT",
+          "width": 200,
+          "fontName": "Sans",
+          "fontSize": 22,
+          "fontColor": "#cddfeb",
+          "fontType": "fixed-width",
+          "textAlign": "center"
+        }
+      ]
+    },
+    "options": {
+      "delete_welcome_message": true,
+      "skip_bots": true,
+      "assign_roles_immediately": true
+    }
+  },
+  "moderation": {
+    "log_channel": 1000000000000000116,
+    "report_channel": 1000000000000000117,
+    "quarantine_role": 1000000000000000118,
+    "mod_ping_roles": [1000000000000000119, 1000000000000000120],
+    "blacklisted_words": ["example-word"],
+    "action_on_blacklisted_word": "kick",
+    "invites": {
+      "action": "quarantine",
+      "allowed_guilds": []
+    },
+    "scam_links": {
+      "action": "quarantine",
+      "level": "suspicious"
+    },
+    "mutes": {
+      "default_duration": "14d"
+    },
+    "warns": {
+      "expire": false,
+      "expiration": "3 months"
+    },
+    "anti_spam": {
+      "timeframe": 5,
+      "max_messages": 5,
+      "max_duplicates": 2,
+      "max_pings": 7,
+      "max_mass_pings": 3,
+      "action": "warn",
+      "delete_messages": false,
+      "message": "Slow down, %mention%: %reason%",
+      "ignored_channels": [1000000000000000121]
+    },
+    "strings": {
+      "no_permissions": "You need a higher level to do that. Required: %required_level%",
+      "user_not_found": "I could not find this user - try using an ID or a mention",
+      "missing_reason": "Please specify a reason",
+      "this_is_a_mod": "You can not perform this action on a moderator.",
+      "submitted-report-message": "Thanks for reporting %user%. Our team has been notified: %mURL%"
+    }
+  },
+  "custom_modules": {
+    "level_roles": {
+      "afk_channel": 1000000000000000122
+    },
+    "event_signup": {
+      "signup_channel": 1000000000000000123,
+      "announcement_channel": 1000000000000000124,
+      "toggle_one_role": 1000000000000000125,
+      "toggle_two_role": 1000000000000000126
+    }
+  }
+}
