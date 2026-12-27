@@ -122,7 +122,6 @@ class Template(unittest.TestCase):
                 await bot.load_cogs()
                 for name in bot.cogs:
                     self.assertIsNotNone(bot.get_cog(name))
-                self.assertEqual(len(bot.cogs), 10)
                 cog_names = {
                     path.stem
                     for path in (Path(__file__).resolve().parent.parent / "cogs").glob("*.py")
