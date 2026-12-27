@@ -59,6 +59,8 @@ class Onboarding(commands.GroupCog, group_name="setup", group_description="Confi
         if member.bot:
             return
         self.store.track(member.guild.id, member.id)
+        if self.store.isolated(member.guild.id, member.id):
+            return  # the jail module handles members who rejoin while jailed
         config = self.store.settings(member.guild.id)
         roles = [member.guild.get_role(config[k] or 0) for k in ("unverified_role", "level0_role")]
         roles = [role for role in roles if role]

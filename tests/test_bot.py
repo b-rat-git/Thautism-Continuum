@@ -1,6 +1,7 @@
 import asyncio
 import unittest
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
@@ -122,6 +123,11 @@ class Template(unittest.TestCase):
                 for name in bot.cogs:
                     self.assertIsNotNone(bot.get_cog(name))
                 self.assertEqual(len(bot.cogs), 10)
+                cog_names = {
+                    path.stem
+                    for path in (Path(__file__).resolve().parent.parent / "cogs").glob("*.py")
+                }
+                self.assertEqual(set(bot.cogs), cog_names)
                 context = NS(author=NS(id=1), send=AsyncMock())
                 bot.is_owner = AsyncMock(return_value=False)
                 await bot.get_cog("general").help.callback(bot.get_cog("general"), context)
