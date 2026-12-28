@@ -1,0 +1,207 @@
+"""Regression tests for the bug-fix batch (spoiler, feedback, purge,
+archive, warning IDs, API timeouts)."""
+
+import asyncio
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace as NS
+from unittest.mock import AsyncMock, Mock, patch
+
+import aiosqlite
+import discord
+
+import cogs.general as general
+import cogs.fun as fun
+from cogs.fun import Fun
+from cogs.general import General
+from cogs.moderation import Moderation
+from database import DatabaseManager
+
+
+def make_general():
+    bot = NS(tree=NS(add_command=lambda c: None))
+    return General(bot)
+
+
+def capture_context(channel=None, **attrs):
+    ctx = NS(
+        send=AsyncMock(),
+        author=NS(id=1),
+        channel=channel or NS(id=31, purge=AsyncMock(return_value=[]), send=AsyncMock()),
+        **attrs,
+    )
+    return ctx
+
+
+class SpoilerAttachmentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_embeds_the_spoiler_attachment_not_the_last_one(self):
+        cog = make_general()
+        spoiler = NS(is_spoiler=lambda: True, url="https://spoiler.png")
+        plain = NS(is_spoiler=lambda: False, url="https://plain.png")
+        message = NS(content="||secret||", attachments=[plain, spoiler])
+        interaction = NS(response=NS(send_message=AsyncMock()))
+        await cog.remove_spoilers(interaction, message)
+        embed = interaction.response.send_message.call_args.kwargs["embed"]
+        self.assertEqual(embed.image.url, "https://spoiler.png")
+
+
+class FeedbackDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def _run(self, send):
+        cog = make_general()
+        owner = NS(send=send)
+        cog.bot.application_info = AsyncMock(return_value=NS(owner=owner))
+        return await cog.deliver_feedback(NS(id=5), "great bot")
+
+    async def test_returns_true_and_dms_owner_on_success(self):
+        sent = []
+
+        async def send(embed):
+            sent.append(embed)
+
+        self.assertTrue(await self._run(send))
+        self.assertEqual(len(sent), 1)
+
+    async def test_returns_false_when_owner_dm_fails(self):
+        async def send(embed):
+            raise discord.HTTPException(Mock(), "cannot send")
+
+        self.assertFalse(await self._run(send))
+
+
+class PurgeBoundsTests(unittest.IsolatedAsyncioTestCase):
+    async def _purge(self, amount):
+        cog = Moderation(bot=None)
+        ctx = capture_context()
+        await cog.purge.callback(cog, ctx, amount)
+        return ctx
+
+    async def test_rejects_zero_negative_and_over_100(self):
+        for amount in (0, -5, 101):
+            with self.subTest(amount=amount):
+                ctx = await self._purge(amount)
+                ctx.channel.purge.assert_not_awaited()
+                embed = ctx.send.call_args.kwargs["embed"]
+                self.assertIn("between 1 and 100", embed.description)
+
+    async def test_allows_amounts_between_1_and_100(self):
+        ctx = await self._purge(5)
+        ctx.channel.purge.assert_awaited_once_with(limit=6)
+
+
+class ArchiveTests(unittest.IsolatedAsyncioTestCase):
+    def _cog_and_context(self, history):
+        cog = Moderation(bot=None)
+        channel = NS(id=31, history=history)
+        guild = NS(id=1, __str__=lambda s: "Guild")
+        ctx = NS(
+            send=AsyncMock(), channel=channel, guild=guild, message=NS(id=99)
+        )
+        return cog, ctx
+
+    def _recording_mkstemp(self, created):
+        real_mkstemp = tempfile.mkstemp
+
+        def recording(*args, **kwargs):
+            fd, name = real_mkstemp(*args, **kwargs)
+            created.append(name)
+            return fd, name
+
+        return recording
+
+    async def test_uses_a_unique_temp_file_and_cleans_up_on_success(self):
+        async def history(**kwargs):
+            return
+            yield  # pragma: no cover - makes history an async generator
+
+        cog, ctx = self._cog_and_context(history)
+        created = []
+        with patch(
+            "cogs.moderation.tempfile.mkstemp", self._recording_mkstemp(created)
+        ):
+            await cog.archive.callback(cog, ctx, 5)
+        log_file = created[0]
+        # unique per call, not the shared "{channel_id}.log"
+        self.assertNotEqual(f"{ctx.channel.id}.log", os.path.basename(log_file))
+        self.assertFalse(os.path.exists(log_file))
+
+    async def test_removes_the_temp_file_when_history_fails(self):
+        async def history(**kwargs):
+            raise RuntimeError("history failed")
+            yield  # pragma: no cover
+
+        cog, ctx = self._cog_and_context(history)
+        created = []
+        with patch(
+            "cogs.moderation.tempfile.mkstemp", self._recording_mkstemp(created)
+        ):
+            with self.assertRaises(RuntimeError):
+                await cog.archive.callback(cog, ctx, 5)
+        self.assertFalse(os.path.exists(created[0]))
+
+
+class WarningIdTests(unittest.IsolatedAsyncioTestCase):
+    async def _manager(self):
+        db = await aiosqlite.connect(":memory:")
+        unittest.addModuleCleanup(db.close)
+        with open("database/schema.sql", encoding="utf-8") as f:
+            await db.executescript(f.read())
+        return DatabaseManager(connection=db), db
+
+    async def test_concurrent_warnings_get_distinct_ids(self):
+        manager, _ = await self._manager()
+        ids = await asyncio.gather(
+            manager.add_warn(1, 2, 3, "a"), manager.add_warn(1, 2, 3, "b")
+        )
+        self.assertEqual(sorted(ids), [1, 2])
+
+    async def test_schema_rejects_duplicate_ids_per_user(self):
+        manager, db = await self._manager()
+        await manager.add_warn(1, 2, 3, "first")
+        with self.assertRaises(aiosqlite.IntegrityError):
+            await db.execute(
+                "INSERT INTO warns(id, user_id, server_id, moderator_id, reason)"
+                " VALUES (1, 1, 2, 3, 'duplicate')"
+            )
+            await db.commit()
+
+
+class ApiTimeoutTests(unittest.IsolatedAsyncioTestCase):
+    async def _run(self, module, callback):
+        class FailingGet:
+            async def __aenter__(self):
+                raise asyncio.TimeoutError()
+
+            async def __aexit__(self, *exc):
+                return False
+
+        class FakeSession:
+            def __init__(self):
+                self.get = lambda *a, **kw: FailingGet()
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *exc):
+                return False
+
+        with patch.object(module.aiohttp, "ClientSession", FakeSession):
+            ctx = capture_context()
+            await callback(ctx)
+            return ctx
+
+    async def test_bitcoin_reports_error_on_timeout(self):
+        cog = make_general()
+        ctx = await self._run(general, lambda ctx: cog.bitcoin.callback(cog, ctx))
+        embed = ctx.send.call_args.kwargs["embed"]
+        self.assertEqual(embed.title, "Error!")
+
+    async def test_randomfact_reports_error_on_timeout(self):
+        cog = Fun(bot=None)
+        ctx = await self._run(fun, lambda ctx: cog.randomfact.callback(cog, ctx))
+        embed = ctx.send.call_args.kwargs["embed"]
+        self.assertEqual(embed.title, "Error!")
+
+
+if __name__ == "__main__":
+    unittest.main()

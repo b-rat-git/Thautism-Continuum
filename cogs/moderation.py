@@ -8,6 +8,7 @@ Version: 6.6.0
 
 import logging
 import os
+import tempfile
 from datetime import datetime
 
 import discord
@@ -331,6 +332,14 @@ class Moderation(commands.Cog, name="moderation"):
         :param context: The hybrid command context.
         :param amount: The number of messages that should be deleted.
         """
+        if not 1 <= amount <= 100:
+            embed = discord.Embed(
+                title="Error!",
+                description="Amount must be between 1 and 100.",
+                color=0xE02B2B,
+            )
+            await context.send(embed=embed)
+            return
         await context.send(
             "Deleting messages..."
         )  # Bit of a hacky way to make sure the bot responds to the interaction and doens't get a "Unknown Interaction" response
@@ -393,28 +402,37 @@ class Moderation(commands.Cog, name="moderation"):
 
         :param limit: The limit of messages that should be archived. Default is 10.
         """
-        log_file = f"{context.channel.id}.log"
-        with open(log_file, "w", encoding="UTF-8") as f:
-            f.write(
-                f'Archived messages from: #{context.channel} ({context.channel.id}) in the guild "{context.guild}" ({context.guild.id}) at {datetime.now().strftime("%d.%m.%Y %H:%M:%S")}\n'
-            )
-            async for message in context.channel.history(
-                limit=limit, before=context.message
-            ):
-                attachments = []
-                for attachment in message.attachments:
-                    attachments.append(attachment.url)
-                attachments_text = (
-                    f"[Attached File{'s' if len(attachments) >= 2 else ''}: {', '.join(attachments)}]"
-                    if len(attachments) >= 1
-                    else ""
-                )
+        # A unique temp file per call: two simultaneous archives of the same
+        # channel no longer overwrite each other, and the file is always
+        # cleaned up, even when history retrieval or sending fails.
+        fd, log_file = tempfile.mkstemp(
+            suffix=".log", prefix=f"archive-{context.channel.id}-"
+        )
+        os.close(fd)
+        try:
+            with open(log_file, "w", encoding="UTF-8") as f:
                 f.write(
-                    f"{message.created_at.strftime('%d.%m.%Y %H:%M:%S')} {message.author} {message.id}: {message.clean_content} {attachments_text}\n"
+                    f'Archived messages from: #{context.channel} ({context.channel.id}) in the guild "{context.guild}" ({context.guild.id}) at {datetime.now().strftime("%d.%m.%Y %H:%M:%S")}\n'
                 )
-        f = discord.File(log_file)
-        await context.send(file=f)
-        os.remove(log_file)
+                async for message in context.channel.history(
+                    limit=limit, before=context.message
+                ):
+                    attachments = []
+                    for attachment in message.attachments:
+                        attachments.append(attachment.url)
+                    attachments_text = (
+                        f"[Attached File{'s' if len(attachments) >= 2 else ''}: {', '.join(attachments)}]"
+                        if len(attachments) >= 1
+                        else ""
+                    )
+                    f.write(
+                        f"{message.created_at.strftime('%d.%m.%Y %H:%M:%S')} {message.author} {message.id}: {message.clean_content} {attachments_text}\n"
+                    )
+            f = discord.File(log_file)
+            await context.send(file=f)
+        finally:
+            if os.path.exists(log_file):
+                os.remove(log_file)
 
 
 async def setup(bot) -> None:
