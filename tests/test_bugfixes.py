@@ -226,5 +226,47 @@ class LovenseMentionForms(unittest.TestCase):
         message.reply.assert_awaited_once()
 
 
+class LovenseRouting(unittest.TestCase):
+    """Bug fix: the !lovense interception must not shadow the succubus cog."""
+
+    def _bot_and_helper(self):
+        from tests.test_lovense_commands import LovenseCommands
+
+        helper = LovenseCommands()
+        bot = helper.make_bot()
+        bot._lovense_request = AsyncMock(
+            return_value={"data": {"toys": "{}"}}
+        )
+        bot.process_commands = AsyncMock()
+        return bot, helper
+
+    def _send(self, bot, helper, content):
+        message = helper.make_message()
+        message.content = content
+        asyncio.run(bot.on_message(message))
+        return message
+
+    def test_only_the_three_subcommands_are_intercepted(self):
+        bot, helper = self._bot_and_helper()
+        for content in ("!lovensepair", "!lovensestatus", "!lovense"):
+            with self.subTest(content=content):
+                message = self._send(bot, helper, content)
+                bot.process_commands.assert_any_await(message)
+        bot.process_commands.reset_mock()
+        self._send(bot, helper, "!lovense test")
+        bot.process_commands.assert_not_awaited()
+
+    def test_non_json_lovense_reply_reports_failure_instead_of_crashing(self):
+        from tests.test_lovense_commands import LovenseCommands
+
+        helper = LovenseCommands()
+        bot = helper.make_bot()
+        bot._lovense_request = AsyncMock(side_effect=ValueError("bad json"))
+        message = helper.make_message()
+        asyncio.run(bot.handle_lovense_command(message, ["stop"]))
+        message.reply.assert_awaited_once()
+        self.assertIn("Couldn't reach", message.reply.await_args.args[0])
+
+
 if __name__ == "__main__":
     unittest.main()
