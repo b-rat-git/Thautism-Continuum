@@ -27,11 +27,12 @@ def member_variables(member) -> dict:
 
 async def say_hi(interaction: discord.Interaction) -> None:
     """Post the configured welcome-button message for the welcomed member."""
-    cog = interaction.client.get_cog("Welcomer")
-    entry = cog.welcomed.get(interaction.message.id) if cog else None
-    if entry is None:
+    cog = interaction.client.get_cog("welcomer")
+    if cog is None:
         return
-    member = entry[0]
+    member = await cog.member_for(interaction)
+    if member is None:
+        return
     button = cog.config().get("welcome_button", {})
     channel = interaction.guild.get_channel(button.get("channel") or 0)
     if channel is None or not button.get("message"):
@@ -58,7 +59,26 @@ class SayHiView(discord.ui.View):
 class Welcomer(commands.Cog, name="welcomer"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+        self.store = getattr(bot, "store", None)
         self.welcomed = {}  # welcome message id -> (member, message)
+
+    async def member_for(self, interaction) -> discord.Member | None:
+        """The member a welcome message was posted for, across restarts."""
+        entry = self.welcomed.get(interaction.message.id)
+        if entry is not None:
+            return entry[0]
+        if self.store is None:
+            return None
+        record = self.store.record(interaction.guild.id, "sayhi", interaction.message.id)
+        if record is None or "user" not in record:
+            return None
+        member = interaction.guild.get_member(record["user"])
+        if member is None:
+            try:
+                member = await interaction.guild.fetch_member(record["user"])
+            except discord.HTTPException:
+                return None
+        return member
 
     def config(self) -> dict:
         config = getattr(self.bot, "server_config", None) or {}
@@ -103,6 +123,10 @@ class Welcomer(commands.Cog, name="welcomer"):
                                   view=self.button_view())
         if message is not None:
             self.welcomed[message.id] = (member, message)
+            if self.store is not None:
+                # Persisted so the say-hi button keeps working after a restart.
+                self.store.save_record(member.guild.id, "sayhi", message.id,
+                                       {"user": member.id, "channel": channel.id})
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member):
@@ -113,10 +137,31 @@ class Welcomer(commands.Cog, name="welcomer"):
         for message_id, (welcomed, message) in list(self.welcomed.items()):
             if welcomed.id == member.id:
                 del self.welcomed[message_id]
+                self._forget(member.guild.id, message_id)
                 try:
                     await message.delete(reason="Member left")
                 except discord.HTTPException:
                     log.warning("Could not delete the welcome message", exc_info=True)
+        if self.store is not None:
+            # Welcome messages posted before a restart are only in the store.
+            for message_id, record in list(
+                self.store.records(member.guild.id, "sayhi").items()
+            ):
+                if record.get("user") != member.id:
+                    continue
+                self.store.delete_record(member.guild.id, "sayhi", message_id)
+                channel = member.guild.get_channel(record.get("channel") or 0)
+                if channel is None:
+                    continue
+                try:
+                    message = await channel.fetch_message(message_id)
+                    await message.delete(reason="Member left")
+                except discord.HTTPException:
+                    log.warning("Could not delete the welcome message", exc_info=True)
+
+    def _forget(self, guild_id: int, message_id: int) -> None:
+        if self.store is not None:
+            self.store.delete_record(guild_id, "sayhi", message_id)
 
     @commands.Cog.listener()
     async def on_member_update(self, before: discord.Member, after: discord.Member):

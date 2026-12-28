@@ -4,6 +4,7 @@ from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
 from cogs.welcomer import Welcomer, member_variables
+from database.store import Store
 
 GUILD_ID = 1
 
@@ -45,8 +46,11 @@ class Member:
         return f"member{self.id}"
 
 
-def make_cog(config):
-    return Welcomer(NS(server_config=config, get_cog=lambda name: None, add_view=lambda v: None))
+def make_cog(config, store=None):
+    bot = NS(server_config=config, get_cog=lambda name: None, add_view=lambda v: None,
+             store=store if store is not None else Store(":memory:"))
+    cog = Welcomer(bot)
+    return cog
 
 
 class Join(unittest.TestCase):
@@ -89,11 +93,48 @@ class SayHi(unittest.TestCase):
         self.assertIsNotNone(message.view)
         clicker = Member(id=6)
         clicker.guild = member.guild
-        interaction = NS(client=NS(get_cog=lambda name: cog), guild=member.guild,
-                         user=clicker, message=message)
+        # Only the cog's real registered name may resolve — "Welcomer" must not.
+        interaction = NS(client=NS(get_cog=lambda name: cog if name == "welcomer" else None),
+                         guild=member.guild, user=clicker, message=message)
         asyncio.run(say_hi(interaction))
         self.assertEqual(len(channel.sent), 2)
         self.assertEqual(channel.sent[1].content, "<@6> welcomes <@5>")
+
+    def test_say_hi_survives_a_restart(self):
+        from cogs.welcomer import say_hi
+        store = Store(":memory:")
+        cog = make_cog(make_config(), store=store)
+        channel = Channel(11)
+        member = Member()
+        guild = NS(id=GUILD_ID, member_count=42, premium_tier=2,
+                   get_channel=lambda i: channel,
+                   get_member=lambda i: member if i == member.id else None)
+        member.guild = guild
+        asyncio.run(cog.on_member_join(member))
+        message = channel.sent[0]
+
+        # Restart: a fresh cog with the same persisted store, nothing in memory.
+        restarted = make_cog(make_config(), store=store)
+        self.assertEqual(len(restarted.welcomed), 0)
+        clicker = Member(id=6)
+        clicker.guild = guild
+        interaction = NS(client=NS(get_cog=lambda name: restarted if name == "welcomer" else None),
+                         guild=guild, user=clicker, message=message)
+        asyncio.run(say_hi(interaction))
+        self.assertEqual(len(channel.sent), 2)
+        self.assertEqual(channel.sent[1].content, "<@6> welcomes <@5>")
+
+    def test_say_hi_is_silent_when_neither_memory_nor_store_knows_the_message(self):
+        from cogs.welcomer import say_hi
+        cog = make_cog(make_config())
+        channel = Channel(11)
+        clicker = Member(id=6)
+        clicker.guild = NS(id=GUILD_ID, get_channel=lambda i: channel, get_member=lambda i: None)
+        interaction = NS(client=NS(get_cog=lambda name: cog if name == "welcomer" else None),
+                         guild=clicker.guild, user=clicker,
+                         message=NS(id=999, view=None))
+        asyncio.run(say_hi(interaction))
+        self.assertEqual(len(channel.sent), 0)
 
 
 class Leave(unittest.TestCase):
