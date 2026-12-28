@@ -8,13 +8,16 @@ Version: 6.6.0
 Modified for Thautism-Continuum.
 """
 
+import asyncio
 import json
 import logging
 import os
 import platform
 import random
+import re
 import sys
 
+import aiohttp
 import aiosqlite
 import discord
 from discord.ext import commands, tasks
@@ -148,6 +151,154 @@ class DiscordBot(commands.Bot):
         # The full config, for cogs that read texts, channels and rules from it.
         self.server_config = server_config.load_or_empty()
         self.invite_link = os.getenv("INVITE_LINK")
+        # Lovense Standard API — see https://developers.lovense.com/
+        # LOVENSE_ALLOWED_USER_IDS is a comma-separated list of Discord IDs.
+        self.lovense_domain = os.getenv("LOVENSE_DOMAIN")
+        try:
+            self.lovense_port = int(os.getenv("LOVENSE_PORT") or 0)
+        except ValueError:
+            self.lovense_port = 0
+        self.lovense_allowed_user_ids = frozenset(
+            int(uid.strip())
+            for uid in os.getenv("LOVENSE_ALLOWED_USER_IDS", "").split(",")
+            if uid.strip().isdigit()
+        )
+
+    # Matches both mention forms Discord emits: <@123> and <@!123>.
+    LOVENSE_MENTION = re.compile(r"^<@!?(\d+)>$")
+
+    async def _lovense_request(self, payload: dict) -> dict:
+        """
+        POST one command to the Lovense Standard API and return its JSON reply.
+
+        :param payload: The Lovense API command payload.
+        :return: The parsed JSON response.
+        """
+        url = f"https://{self.lovense_domain}:{self.lovense_port}/command"
+        async with aiohttp.ClientSession() as session:
+            async with session.post(
+                url, json=payload, timeout=aiohttp.ClientTimeout(total=10)
+            ) as response:
+                return await response.json(content_type=None)
+
+    async def _lovense_target(self, message, raw_mention: str):
+        """
+        Resolve a mentioned member from either mention form.
+
+        :param message: The message that invoked the command.
+        :param raw_mention: The raw mention string, e.g. ``<@123>`` or ``<@!123>``.
+        :return: The mentioned member, or None when the mention is invalid.
+        """
+        match = self.LOVENSE_MENTION.match(raw_mention or "")
+        if match is None:
+            return None
+        target_id = int(match.group(1))
+        return next((m for m in message.mentions if m.id == target_id), None)
+
+    async def handle_lovense_command(self, message, args: list) -> None:
+        """
+        Handle a ``!lovense`` message: sync, test or stop.
+
+        :param message: The message that invoked the command.
+        :param args: The words after ``!lovense``.
+        """
+        if message.author.id not in self.lovense_allowed_user_ids:
+            await message.reply("You're not allowed to use the lovense commands.")
+            return
+        if not args:
+            await message.reply(
+                "Usage: `!lovense sync <@user> <strength> [seconds]`, `!lovense test` or `!lovense stop`."
+            )
+            return
+        subcommand, rest = args[0].lower(), args[1:]
+        if subcommand == "sync":
+            await self._lovense_sync(message, rest)
+        elif subcommand == "test":
+            await self._lovense_test(message)
+        elif subcommand == "stop":
+            await self._lovense_stop(message)
+        else:
+            await message.reply(
+                "Unknown lovense command. Use `sync`, `test` or `stop`."
+            )
+
+    async def _lovense_sync(self, message, rest: list) -> None:
+        """Vibrate every connected toy in sync after a voice-channel check."""
+        usage = "Usage: `!lovense sync <@user> <strength> [seconds]`."
+        if not rest:
+            await message.reply(usage)
+            return
+        target = await self._lovense_target(message, rest[0])
+        if target is None:
+            await message.reply(f"That doesn't look like a member mention. {usage}")
+            return
+        author_channel = getattr(getattr(message.author, "voice", None), "channel", None)
+        target_channel = getattr(getattr(target, "voice", None), "channel", None)
+        if (
+            author_channel is None
+            or target_channel is None
+            or author_channel.id != target_channel.id
+        ):
+            await message.reply(
+                "You can only sync with someone in the same voice channel."
+            )
+            return
+        try:
+            strength = int(rest[1]) if len(rest) > 1 else 0
+        except ValueError:
+            await message.reply(f"Strength must be a number. {usage}")
+            return
+        try:
+            seconds = int(rest[2]) if len(rest) > 2 else 10
+        except ValueError:
+            await message.reply(f"Seconds must be a number. {usage}")
+            return
+        # No "toy" key: the command is broadcast to every connected toy.
+        payload = {
+            "command": "Function",
+            "action": f"Vibrate:{strength}",
+            "timeSec": seconds,
+            "stopPrevious": 1,
+            "apiVer": 1,
+        }
+        try:
+            await self._lovense_request(payload)
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            await message.reply("Couldn't reach the toys right now. Try again later.")
+            return
+        await message.reply(f"Synced for {seconds}s at strength {strength}.")
+
+    async def _lovense_test(self, message) -> None:
+        """List the toys currently connected to the API."""
+        try:
+            response = await self._lovense_request({"command": "GetToys"})
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            await message.reply("Couldn't reach the toys right now. Try again later.")
+            return
+        toys_raw = (response.get("data") or {}).get("toys") or "{}"
+        try:
+            toys = json.loads(toys_raw) if isinstance(toys_raw, str) else toys_raw
+        except ValueError:
+            toys = {}
+        await message.reply(
+            f"{len(toys)} toy(s) connected."
+            + ("" if toys else " Is the Lovense remote running?")
+        )
+
+    async def _lovense_stop(self, message) -> None:
+        """Stop every connected toy."""
+        payload = {
+            "command": "Function",
+            "action": "Stop",
+            "timeSec": 0,
+            "apiVer": 1,
+        }
+        try:
+            await self._lovense_request(payload)
+        except (aiohttp.ClientError, asyncio.TimeoutError):
+            await message.reply("Couldn't reach the toys right now. Try again later.")
+            return
+        await message.reply("Stopped all toys.")
 
     async def init_db(self) -> None:
         async with aiosqlite.connect(
@@ -229,6 +380,16 @@ class DiscordBot(commands.Bot):
         :param message: The message that was sent.
         """
         if message.author == self.user or message.author.bot:
+            return
+        content = message.content or ""
+        # Lovense commands are plain-text (`!lovense sync <@user> 12 8`) and
+        # handled here, before regular command processing.
+        if (
+            self.lovense_domain
+            and self.lovense_port
+            and content.startswith(f"{self.bot_prefix}lovense")
+        ):
+            await self.handle_lovense_command(message, content.split()[1:])
             return
         await self.process_commands(message)
 

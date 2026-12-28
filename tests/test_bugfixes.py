@@ -203,5 +203,28 @@ class ApiTimeoutTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(embed.title, "Error!")
 
 
+class LovenseMentionForms(unittest.TestCase):
+    """Bug fix: nickname mentions (<@!123>) must be accepted like <@123>."""
+
+    def _run_sync(self, mention):
+        from tests.test_lovense_commands import LovenseCommands
+
+        helper = LovenseCommands()
+        bot = helper.make_bot()
+        message = helper.make_message()
+        asyncio.run(bot.handle_lovense_command(message, ["sync", mention, "12", "8"]))
+        return bot, message
+
+    def test_sync_accepts_legacy_mention_form(self):
+        bot, message = self._run_sync("<@2>")
+        bot._lovense_request.assert_awaited_once()
+        message.reply.assert_awaited_once()
+
+    def test_sync_accepts_nickname_mention_form(self):
+        bot, message = self._run_sync("<@!2>")
+        bot._lovense_request.assert_awaited_once()
+        message.reply.assert_awaited_once()
+
+
 if __name__ == "__main__":
     unittest.main()
