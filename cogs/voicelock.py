@@ -209,6 +209,15 @@ class VoiceLock(commands.GroupCog, name="voicelock", group_name="vc",
     @tasks.loop(seconds=60)
     async def sweep(self):
         """Catches anything missed, including hosts who left while the bot was off."""
+        # Prune stale password-try counters, so members who stop retrying
+        # don't keep entries alive forever.
+        now = time.monotonic()
+        for key in list(self.tries):
+            fresh = [t for t in self.tries[key] if now - t < COOLDOWN]
+            if fresh:
+                self.tries[key] = fresh
+            else:
+                del self.tries[key]
         for guild in self.bot.guilds:
             for key, record in self.store.records(guild.id, "vclock").items():
                 try:

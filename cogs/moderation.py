@@ -288,6 +288,13 @@ class Moderation(commands.Cog, name="moderation"):
             user.id
         )
         total = await self.bot.database.remove_warn(warn_id, user.id, context.guild.id)
+        if total is None:
+            embed = discord.Embed(
+                description=f"**{user}** has no warning **#{warn_id}** in this server.",
+                color=0xE02B2B,
+            )
+            await context.send(embed=embed)
+            return
         embed = discord.Embed(
             description=f"I've removed the warning **#{warn_id}** from **{member}**!\nTotal warns for this user: {total}",
             color=0xBEBEFE,
@@ -343,9 +350,12 @@ class Moderation(commands.Cog, name="moderation"):
         await context.send(
             "Deleting messages..."
         )  # Bit of a hacky way to make sure the bot responds to the interaction and doens't get a "Unknown Interaction" response
-        purged_messages = await context.channel.purge(limit=amount + 1)
+        # Prefix invocations leave two overhead messages (the command call
+        # plus the "Deleting..." reply); slash leaves only the reply.
+        overhead = 1 if context.interaction else 2
+        purged_messages = await context.channel.purge(limit=amount + overhead)
         embed = discord.Embed(
-            description=f"**{context.author}** cleared **{len(purged_messages)-1}** messages!",
+            description=f"**{context.author}** cleared **{len(purged_messages)-overhead}** messages!",
             color=0xBEBEFE,
         )
         await context.channel.send(embed=embed)

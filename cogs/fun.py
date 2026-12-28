@@ -16,14 +16,24 @@ from discord.ext.commands import Context
 
 
 class Choice(discord.ui.View):
-    def __init__(self) -> None:
+    def __init__(self, allowed_user_id: int) -> None:
         super().__init__()
+        self.allowed_user_id = allowed_user_id
         self.value = None
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.allowed_user_id:
+            await interaction.response.send_message(
+                "This flip isn't yours.", ephemeral=True
+            )
+            return False
+        return True
 
     @discord.ui.button(label="Heads", style=discord.ButtonStyle.blurple)
     async def confirm(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
+        await interaction.response.defer()
         self.value = "heads"
         self.stop()
 
@@ -31,6 +41,7 @@ class Choice(discord.ui.View):
     async def cancel(
         self, interaction: discord.Interaction, button: discord.ui.Button
     ) -> None:
+        await interaction.response.defer()
         self.value = "tails"
         self.stop()
 
@@ -141,10 +152,17 @@ class Fun(commands.Cog, name="fun"):
 
         :param context: The hybrid command context.
         """
-        buttons = Choice()
+        buttons = Choice(context.author.id)
         embed = discord.Embed(description="What is your bet?", color=0xBEBEFE)
         message = await context.send(embed=embed, view=buttons)
         await buttons.wait()  # We wait for the user to click a button.
+        if buttons.value is None:  # the view timed out without a pick
+            embed = discord.Embed(
+                description="You didn't pick! Run the command again and choose heads or tails.",
+                color=0xE02B2B,
+            )
+            await message.edit(embed=embed, view=None, content=None)
+            return
         result = random.choice(["heads", "tails"])
         if buttons.value == result:
             embed = discord.Embed(
