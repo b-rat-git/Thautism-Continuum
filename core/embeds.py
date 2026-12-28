@@ -175,7 +175,11 @@ def _button(value: str) -> discord.ui.Button:
         return discord.ui.Button(style=style, label=given.get("label"), url=url,
                                  emoji=given.get("emoji") or None,
                                  disabled=given.get("disabled") == "true")
+    if len(parts) < 2:
+        raise ScriptError("{button} needs a label (and a style before it)")
     style = BUTTON_STYLES.get(parts[0].lower(), discord.ButtonStyle.secondary)
+    if style is discord.ButtonStyle.link and len(parts) < 3:
+        raise ScriptError("a link {button} needs a url after the label")
     url = parts[2] if len(parts) > 2 and style is discord.ButtonStyle.link else None
     return discord.ui.Button(style=style, label=parts[1], url=url,
                              emoji=parts[3] if len(parts) > 3 and parts[3] else None,

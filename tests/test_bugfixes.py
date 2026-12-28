@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import aiosqlite
 import discord
+from discord.ext import commands
 
 import cogs.general as general
 import cogs.fun as fun
@@ -270,3 +271,75 @@ class LovenseRouting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HardeningTests(unittest.IsolatedAsyncioTestCase):
+    async def test_button_script_needs_a_label(self):
+        from core.embeds import ScriptError, render
+
+        with self.assertRaises(ScriptError):
+            render("{button: danger}")
+        with self.assertRaises(ScriptError):
+            render("{button: link: Go}")
+
+    async def test_sync_and_unsync_reject_guild_scope_in_a_dm(self):
+        from cogs.owner import Owner
+
+        cog = Owner(NS(tree=NS(add_command=lambda c: None)))
+        for name in ("sync", "unsync"):
+            command = getattr(cog, name)
+            tree = NS(clear_commands=Mock(), sync=AsyncMock())
+            ctx = NS(send=AsyncMock(), guild=None, bot=NS(tree=tree))
+            await command.callback(cog, ctx, "guild")
+            with self.subTest(command=name):
+                ctx.send.assert_awaited_once()
+                tree.clear_commands.assert_not_called()
+                tree.sync.assert_not_awaited()
+
+    async def test_serverinfo_only_works_in_a_server(self):
+        cog = make_general()
+        checks = cog.serverinfo.checks
+        self.assertTrue(checks)
+        with self.assertRaises(commands.NoPrivateMessage):
+            for check in checks:
+                result = check(NS(guild=None))
+                if asyncio.isawaitable(result):
+                    await result
+
+
+class FeedbackModalTests(unittest.IsolatedAsyncioTestCase):
+    async def test_form_has_a_timeout_and_defers_on_submit(self):
+        from cogs.general import FeedbackForm
+
+        form = FeedbackForm()
+        self.assertIsNotNone(form.timeout)
+        interaction = NS(response=NS(defer=AsyncMock()))
+        await form.on_submit(interaction)
+        interaction.response.defer.assert_awaited_once()
+
+    async def test_dismissed_modal_is_silent(self):
+        cog = make_general()
+        modal = NS(wait=AsyncMock(return_value=False))  # never sets .interaction
+        interaction = NS(
+            response=NS(send_modal=AsyncMock()),
+            followup=NS(send=AsyncMock()),
+        )
+        with patch.object(general, "FeedbackForm", return_value=modal):
+            await cog.feedback._callback(cog, interaction)
+        interaction.followup.send.assert_not_awaited()
+
+    async def test_submitted_feedback_replies_over_followup(self):
+        cog = make_general()
+        submitted = NS(user=NS(id=1), followup=NS(send=AsyncMock()))
+        modal = NS(
+            wait=AsyncMock(return_value=True),
+            interaction=submitted,
+            answer="great bot",
+        )
+        interaction = NS(response=NS(send_modal=AsyncMock()))
+        with patch.object(general, "FeedbackForm", return_value=modal), patch.object(
+            cog, "deliver_feedback", AsyncMock(return_value=True)
+        ):
+            await cog.feedback._callback(cog, interaction)
+        submitted.followup.send.assert_awaited_once()
+        interaction.response.send_modal.assert_awaited_once_with(modal)
