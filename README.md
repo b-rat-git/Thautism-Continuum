@@ -82,7 +82,7 @@ Handlers whose path is not in the catalog are rejected at import, and permission
 3. In Terminal, inside this folder, run `./run.sh`. The first run creates a `.env` file and stops.
 4. Run `open -e .env`, paste the token after `DISCORD_TOKEN=`, save, then run `./run.sh` again.
 
-Python 3.10 or newer is needed. The bot is online only while this window is running and the Mac is awake.
+Python 3.14 is used in Docker and CI; 3.10 or newer runs the code. The bot is online only while this window is running and the Mac is awake.
 
 ## Set it up in your server
 1. Drag the bot's role above every role it manages.

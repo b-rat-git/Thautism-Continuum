@@ -6,12 +6,17 @@ Description:
 Version: 6.6.0
 """
 
+import asyncio
+
 import aiosqlite
 
 
 class DatabaseManager:
     def __init__(self, *, connection: aiosqlite.Connection) -> None:
         self.connection = connection
+        # Serializes the select-then-insert sequence in add_warn so two
+        # concurrent warnings can never pick the same ID for one user.
+        self._warn_lock = asyncio.Lock()
 
     async def add_warn(
         self, user_id: int, server_id: int, moderator_id: int, reason: str
@@ -22,28 +27,29 @@ class DatabaseManager:
         :param user_id: The ID of the user that should be warned.
         :param reason: The reason why the user should be warned.
         """
-        rows = await self.connection.execute(
-            "SELECT id FROM warns WHERE user_id=? AND server_id=? ORDER BY id DESC LIMIT 1",
-            (
-                user_id,
-                server_id,
-            ),
-        )
-        async with rows as cursor:
-            result = await cursor.fetchone()
-            warn_id = result[0] + 1 if result is not None else 1
-            await self.connection.execute(
-                "INSERT INTO warns(id, user_id, server_id, moderator_id, reason) VALUES (?, ?, ?, ?, ?)",
+        async with self._warn_lock:
+            rows = await self.connection.execute(
+                "SELECT id FROM warns WHERE user_id=? AND server_id=? ORDER BY id DESC LIMIT 1",
                 (
-                    warn_id,
                     user_id,
                     server_id,
-                    moderator_id,
-                    reason,
                 ),
             )
-            await self.connection.commit()
-            return warn_id
+            async with rows as cursor:
+                result = await cursor.fetchone()
+                warn_id = result[0] + 1 if result is not None else 1
+                await self.connection.execute(
+                    "INSERT INTO warns(id, user_id, server_id, moderator_id, reason) VALUES (?, ?, ?, ?, ?)",
+                    (
+                        warn_id,
+                        user_id,
+                        server_id,
+                        moderator_id,
+                        reason,
+                    ),
+                )
+                await self.connection.commit()
+                return warn_id
 
     async def remove_warn(self, warn_id: int, user_id: int, server_id: int) -> int:
         """
