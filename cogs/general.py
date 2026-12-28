@@ -6,6 +6,7 @@ Description:
 Version: 6.6.0
 """
 
+import asyncio
 import platform
 import random
 
@@ -64,7 +65,7 @@ class General(commands.Cog, name="general"):
             color=0xBEBEFE,
         )
         if spoiler_attachment is not None:
-            embed.set_image(url=attachment.url)
+            embed.set_image(url=spoiler_attachment.url)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     # User context menu command
@@ -257,24 +258,35 @@ class General(commands.Cog, name="general"):
         :param context: The hybrid command context.
         """
         # This will prevent your bot from stopping everything when doing a web request - see: https://discordpy.readthedocs.io/en/stable/faq.html#how-do-i-make-a-web-request
-        async with aiohttp.ClientSession() as session:
-            async with session.get(
-                "https://api.coindesk.com/v1/bpi/currentprice/BTC.json"
-            ) as request:
-                if request.status == 200:
-                    data = await request.json()
-                    embed = discord.Embed(
-                        title="Bitcoin price",
-                        description=f"The current price is {data['bpi']['USD']['rate']} :dollar:",
-                        color=0xBEBEFE,
-                    )
-                else:
-                    embed = discord.Embed(
-                        title="Error!",
-                        description="There is something wrong with the API, please try again later",
-                        color=0xE02B2B,
-                    )
-                await context.send(embed=embed)
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(
+                    "https://api.coindesk.com/v1/bpi/currentprice/BTC.json",
+                    timeout=aiohttp.ClientTimeout(total=10),
+                ) as request:
+                    if request.status == 200:
+                        data = await request.json()
+                        rate = data.get("bpi", {}).get("USD", {}).get("rate")
+                        if rate is None:
+                            raise ValueError("malformed response")
+                        embed = discord.Embed(
+                            title="Bitcoin price",
+                            description=f"The current price is {rate} :dollar:",
+                            color=0xBEBEFE,
+                        )
+                    else:
+                        embed = discord.Embed(
+                            title="Error!",
+                            description="There is something wrong with the API, please try again later",
+                            color=0xE02B2B,
+                        )
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            embed = discord.Embed(
+                title="Error!",
+                description="There is something wrong with the API, please try again later",
+                color=0xE02B2B,
+            )
+        await context.send(embed=embed)
 
     @app_commands.command(
         name="feedback", description="Submit a feedback for the owners of the bot"
@@ -290,21 +302,40 @@ class General(commands.Cog, name="general"):
 
         await feedback_form.wait()
         interaction = feedback_form.interaction
+        delivered = await self.deliver_feedback(interaction.user, feedback_form.answer)
+        if delivered:
+            description = "Thank you for your feedback, the owners have been notified about it."
+            color = 0xBEBEFE
+        else:
+            description = "Thank you for your feedback, but it could not be delivered right now. Please try again later."
+            color = 0xE02B2B
         await interaction.response.send_message(
-            embed=discord.Embed(
-                description="Thank you for your feedback, the owners have been notified about it.",
-                color=0xBEBEFE,
-            )
+            embed=discord.Embed(description=description, color=color)
         )
 
-        app_owner = (await self.bot.application_info()).owner
-        await app_owner.send(
-            embed=discord.Embed(
-                title="New Feedback",
-                description=f"{interaction.user} (<@{interaction.user.id}>) has submitted a new feedback:\n```\n{feedback_form.answer}\n```",
-                color=0xBEBEFE,
+    async def deliver_feedback(self, user: discord.User, answer: str) -> bool:
+        """
+        Try to forward a feedback submission to the bot owner by DM.
+
+        :param user: The user that submitted the feedback.
+        :param answer: The feedback text.
+        :return: True when the owner received the DM, False otherwise.
+        """
+        try:
+            app_owner = (await self.bot.application_info()).owner
+            await app_owner.send(
+                embed=discord.Embed(
+                    title="New Feedback",
+                    description=f"{user} (<@{user.id}>) has submitted a new feedback:\n```\n{answer}\n```",
+                    color=0xBEBEFE,
+                )
             )
-        )
+            return True
+        except discord.HTTPException:
+            logger = getattr(self.bot, "logger", None)
+            if logger is not None:
+                logger.exception("Could not deliver feedback to the owner")
+            return False
 
 
 async def setup(bot) -> None:

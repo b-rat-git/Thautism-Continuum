@@ -6,7 +6,9 @@ Description:
 Version: 6.6.0
 """
 
+import logging
 import os
+import tempfile
 from datetime import datetime
 
 import discord
@@ -14,10 +16,55 @@ from discord import app_commands
 from discord.ext import commands
 from discord.ext.commands import Context
 
+log = logging.getLogger(__name__)
+
 
 class Moderation(commands.Cog, name="moderation"):
     def __init__(self, bot) -> None:
         self.bot = bot
+
+    def moderation_config(self) -> dict:
+        """The moderation section of the server config, if one is loaded."""
+        config = getattr(self.bot, "server_config", None) or {}
+        return config.get("moderation", {}) if config else {}
+
+    @commands.Cog.listener()
+    async def on_message(self, message: discord.Message) -> None:
+        """Enforce the configured blacklisted words."""
+        config = getattr(self.bot, "server_config", None) or {}
+        moderation = self.moderation_config()
+        words = moderation.get("blacklisted_words") or []
+        if (not words or message.guild is None or message.author.bot
+                or message.guild.id != config.get("guild_id")):
+            return
+        author = message.author
+        perms = getattr(author, "guild_permissions", None)
+        if perms is not None and getattr(perms, "administrator", False):
+            return
+        content = message.content.lower()
+        if not any(word.lower() in content for word in words):
+            return
+        action = moderation.get("action_on_blacklisted_word")
+        log_channel = message.guild.get_channel(moderation.get("log_channel") or 0)
+        if log_channel is not None:
+            embed = discord.Embed(
+                title="Blacklisted word",
+                description=f"{author.mention} posted a blacklisted word in "
+                            f"{message.channel.mention}.",
+                color=0xBEBEFE,
+            )
+            embed.add_field(name="Action", value=action or "none")
+            try:
+                await log_channel.send(embed=embed)
+            except discord.HTTPException:
+                log.warning("Could not post to the log channel", exc_info=True)
+        if action == "kick":
+            try:
+                await message.delete(reason="Blacklisted word")
+                await author.kick(reason="Blacklisted word")
+            except discord.HTTPException:
+                log.warning("Could not kick %s for a blacklisted word", author.id,
+                            exc_info=True)
 
     @commands.hybrid_command(
         name="kick",
@@ -285,6 +332,14 @@ class Moderation(commands.Cog, name="moderation"):
         :param context: The hybrid command context.
         :param amount: The number of messages that should be deleted.
         """
+        if not 1 <= amount <= 100:
+            embed = discord.Embed(
+                title="Error!",
+                description="Amount must be between 1 and 100.",
+                color=0xE02B2B,
+            )
+            await context.send(embed=embed)
+            return
         await context.send(
             "Deleting messages..."
         )  # Bit of a hacky way to make sure the bot responds to the interaction and doens't get a "Unknown Interaction" response
@@ -347,28 +402,37 @@ class Moderation(commands.Cog, name="moderation"):
 
         :param limit: The limit of messages that should be archived. Default is 10.
         """
-        log_file = f"{context.channel.id}.log"
-        with open(log_file, "w", encoding="UTF-8") as f:
-            f.write(
-                f'Archived messages from: #{context.channel} ({context.channel.id}) in the guild "{context.guild}" ({context.guild.id}) at {datetime.now().strftime("%d.%m.%Y %H:%M:%S")}\n'
-            )
-            async for message in context.channel.history(
-                limit=limit, before=context.message
-            ):
-                attachments = []
-                for attachment in message.attachments:
-                    attachments.append(attachment.url)
-                attachments_text = (
-                    f"[Attached File{'s' if len(attachments) >= 2 else ''}: {', '.join(attachments)}]"
-                    if len(attachments) >= 1
-                    else ""
-                )
+        # A unique temp file per call: two simultaneous archives of the same
+        # channel no longer overwrite each other, and the file is always
+        # cleaned up, even when history retrieval or sending fails.
+        fd, log_file = tempfile.mkstemp(
+            suffix=".log", prefix=f"archive-{context.channel.id}-"
+        )
+        os.close(fd)
+        try:
+            with open(log_file, "w", encoding="UTF-8") as f:
                 f.write(
-                    f"{message.created_at.strftime('%d.%m.%Y %H:%M:%S')} {message.author} {message.id}: {message.clean_content} {attachments_text}\n"
+                    f'Archived messages from: #{context.channel} ({context.channel.id}) in the guild "{context.guild}" ({context.guild.id}) at {datetime.now().strftime("%d.%m.%Y %H:%M:%S")}\n'
                 )
-        f = discord.File(log_file)
-        await context.send(file=f)
-        os.remove(log_file)
+                async for message in context.channel.history(
+                    limit=limit, before=context.message
+                ):
+                    attachments = []
+                    for attachment in message.attachments:
+                        attachments.append(attachment.url)
+                    attachments_text = (
+                        f"[Attached File{'s' if len(attachments) >= 2 else ''}: {', '.join(attachments)}]"
+                        if len(attachments) >= 1
+                        else ""
+                    )
+                    f.write(
+                        f"{message.created_at.strftime('%d.%m.%Y %H:%M:%S')} {message.author} {message.id}: {message.clean_content} {attachments_text}\n"
+                    )
+            f = discord.File(log_file)
+            await context.send(file=f)
+        finally:
+            if os.path.exists(log_file):
+                os.remove(log_file)
 
 
 async def setup(bot) -> None:

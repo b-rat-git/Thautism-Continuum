@@ -100,6 +100,7 @@
       "message": "Thanks for boosting, %mention%!"
     },
     "unboost_message": "Sorry to see the boost go, %mention%. We are now at level %guildLevel% with %guildMemberCount% members.",
+    "unboost_channel": 1000000000000000113,
     "random_messages": {
       "join": [
         "Welcome to the server, %mention%!",

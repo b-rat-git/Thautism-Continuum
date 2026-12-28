@@ -46,7 +46,8 @@ async def verify_member(interaction: discord.Interaction) -> None:
 
 @app_commands.default_permissions(administrator=True)
 @app_commands.guild_only()
-class Onboarding(commands.GroupCog, group_name="setup", group_description="Configure the bot"):
+class Onboarding(commands.GroupCog, name="onboarding", group_name="setup",
+                  group_description="Configure the bot"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
         self.store = bot.store
