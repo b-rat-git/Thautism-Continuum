@@ -263,7 +263,7 @@ class DiscordBot(commands.Bot):
         }
         try:
             await self._lovense_request(payload)
-        except (aiohttp.ClientError, asyncio.TimeoutError):
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             await message.reply("Couldn't reach the toys right now. Try again later.")
             return
         await message.reply(f"Synced for {seconds}s at strength {strength}.")
@@ -272,7 +272,7 @@ class DiscordBot(commands.Bot):
         """List the toys currently connected to the API."""
         try:
             response = await self._lovense_request({"command": "GetToys"})
-        except (aiohttp.ClientError, asyncio.TimeoutError):
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             await message.reply("Couldn't reach the toys right now. Try again later.")
             return
         toys_raw = (response.get("data") or {}).get("toys") or "{}"
@@ -295,7 +295,7 @@ class DiscordBot(commands.Bot):
         }
         try:
             await self._lovense_request(payload)
-        except (aiohttp.ClientError, asyncio.TimeoutError):
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
             await message.reply("Couldn't reach the toys right now. Try again later.")
             return
         await message.reply("Stopped all toys.")
@@ -383,13 +383,18 @@ class DiscordBot(commands.Bot):
             return
         content = message.content or ""
         # Lovense commands are plain-text (`!lovense sync <@user> 12 8`) and
-        # handled here, before regular command processing.
+        # handled here, before regular command processing. Only the three
+        # known subcommands are intercepted, so the succubus cog's
+        # `!lovense` menu and `!lovensepair` / `!lovensestatus` still work.
+        words = content.split()
         if (
             self.lovense_domain
             and self.lovense_port
-            and content.startswith(f"{self.bot_prefix}lovense")
+            and len(words) > 1
+            and words[0] == f"{self.bot_prefix}lovense"
+            and words[1].lower() in ("sync", "test", "stop")
         ):
-            await self.handle_lovense_command(message, content.split()[1:])
+            await self.handle_lovense_command(message, words[1:])
             return
         await self.process_commands(message)
 

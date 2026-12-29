@@ -26,9 +26,16 @@ class FeedbackForm(discord.ui.Modal, title="Feeedback"):
         max_length=256,
     )
 
+    def __init__(self):
+        # A timeout, so a dismissed modal doesn't leave the command
+        # waiting forever.
+        super().__init__(timeout=300)
+
     async def on_submit(self, interaction: discord.Interaction):
         self.interaction = interaction
         self.answer = str(self.feedback)
+        # Acknowledge within the 3-second window; the reply is a followup.
+        await interaction.response.defer()
         self.stop()
 
 
@@ -137,6 +144,7 @@ class General(commands.Cog, name="general"):
         embed.set_footer(text=f"Requested by {context.author}")
         await context.send(embed=embed)
 
+    @commands.guild_only()
     @commands.hybrid_command(
         name="serverinfo",
         description="Get some useful (or not) information about the server.",
@@ -301,15 +309,17 @@ class General(commands.Cog, name="general"):
         await interaction.response.send_modal(feedback_form)
 
         await feedback_form.wait()
-        interaction = feedback_form.interaction
-        delivered = await self.deliver_feedback(interaction.user, feedback_form.answer)
+        submitted = getattr(feedback_form, "interaction", None)
+        if submitted is None:
+            return  # the modal was dismissed without submitting
+        delivered = await self.deliver_feedback(submitted.user, feedback_form.answer)
         if delivered:
             description = "Thank you for your feedback, the owners have been notified about it."
             color = 0xBEBEFE
         else:
             description = "Thank you for your feedback, but it could not be delivered right now. Please try again later."
             color = 0xE02B2B
-        await interaction.response.send_message(
+        await submitted.followup.send(
             embed=discord.Embed(description=description, color=color)
         )
 

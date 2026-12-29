@@ -29,6 +29,13 @@ class Owner(commands.Cog, name="owner"):
         :param context: The command context.
         :param scope: The scope of the sync. Can be `global` or `guild`.
         """
+        if scope == "guild" and context.guild is None:
+            embed = discord.Embed(
+                description="The `guild` scope only works inside a server.",
+                color=0xE02B2B,
+            )
+            await context.send(embed=embed)
+            return
 
         if scope == "global":
             await context.bot.tree.sync()
@@ -67,6 +74,15 @@ class Owner(commands.Cog, name="owner"):
         :param context: The command context.
         :param scope: The scope of the sync. Can be `global`, `current_guild` or `guild`.
         """
+        # Guard first: in a DM, clear_commands(guild=None) would wipe the
+        # GLOBAL slash commands and sync that deletion to Discord.
+        if scope in ("guild", "current_guild") and context.guild is None:
+            embed = discord.Embed(
+                description="The `guild` scope only works inside a server.",
+                color=0xE02B2B,
+            )
+            await context.send(embed=embed)
+            return
 
         if scope == "global":
             context.bot.tree.clear_commands(guild=None)
