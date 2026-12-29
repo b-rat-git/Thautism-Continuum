@@ -51,15 +51,19 @@ class DatabaseManager:
                 await self.connection.commit()
                 return warn_id
 
-    async def remove_warn(self, warn_id: int, user_id: int, server_id: int) -> int:
+    async def remove_warn(
+        self, warn_id: int, user_id: int, server_id: int
+    ) -> int | None:
         """
         This function will remove a warn from the database.
 
         :param warn_id: The ID of the warn.
         :param user_id: The ID of the user that was warned.
         :param server_id: The ID of the server where the user has been warned
+        :return: The remaining warn count for the user, or None if the warn
+            didn't exist.
         """
-        await self.connection.execute(
+        cursor = await self.connection.execute(
             "DELETE FROM warns WHERE id=? AND user_id=? AND server_id=?",
             (
                 warn_id,
@@ -68,6 +72,8 @@ class DatabaseManager:
             ),
         )
         await self.connection.commit()
+        if cursor.rowcount == 0:
+            return None
         rows = await self.connection.execute(
             "SELECT COUNT(*) FROM warns WHERE user_id=? AND server_id=?",
             (

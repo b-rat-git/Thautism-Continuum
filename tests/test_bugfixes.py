@@ -4,6 +4,8 @@ archive, warning IDs, API timeouts)."""
 import asyncio
 import os
 import tempfile
+import time
+import sys
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock, patch
@@ -71,9 +73,10 @@ class FeedbackDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PurgeBoundsTests(unittest.IsolatedAsyncioTestCase):
-    async def _purge(self, amount):
+    async def _purge(self, amount, interaction=None):
         cog = Moderation(bot=None)
         ctx = capture_context()
+        ctx.interaction = interaction
         await cog.purge.callback(cog, ctx, amount)
         return ctx
 
@@ -85,8 +88,12 @@ class PurgeBoundsTests(unittest.IsolatedAsyncioTestCase):
                 embed = ctx.send.call_args.kwargs["embed"]
                 self.assertIn("between 1 and 100", embed.description)
 
-    async def test_allows_amounts_between_1_and_100(self):
-        ctx = await self._purge(5)
+    async def test_prefix_purge_counts_both_overhead_messages(self):
+        ctx = await self._purge(5, interaction=None)
+        ctx.channel.purge.assert_awaited_once_with(limit=7)
+
+    async def test_slash_purge_counts_one_overhead_message(self):
+        ctx = await self._purge(5, interaction=NS())
         ctx.channel.purge.assert_awaited_once_with(limit=6)
 
 
@@ -343,3 +350,72 @@ class FeedbackModalTests(unittest.IsolatedAsyncioTestCase):
             await cog.feedback._callback(cog, interaction)
         submitted.followup.send.assert_awaited_once()
         interaction.response.send_modal.assert_awaited_once_with(modal)
+
+
+class PolishTests(unittest.IsolatedAsyncioTestCase):
+    async def _db(self):
+        db = await aiosqlite.connect(":memory:")
+        unittest.addModuleCleanup(db.close)
+        with open("database/schema.sql", encoding="utf-8") as f:
+            await db.executescript(f.read())
+        return DatabaseManager(connection=db)
+
+    async def test_remove_warn_reports_missing_warning(self):
+        manager = await self._db()
+        total = await manager.remove_warn(1, 1, 1)
+        self.assertIsNone(total)
+
+    async def test_remove_warn_still_counts_remaining_warnings(self):
+        manager = await self._db()
+        await manager.add_warn(2, 3, 1, "first")  # user 2, server 3
+        await manager.add_warn(2, 3, 1, "second")
+        total = await manager.remove_warn(1, 2, 3)
+        self.assertEqual(total, 1)
+
+    async def test_missing_warning_command_replies_with_error(self):
+        cog = Moderation(bot=None)
+        cog.bot = NS(database=NS(remove_warn=AsyncMock(return_value=None)))
+        user = NS(id=2)
+        ctx = capture_context()
+        ctx.guild = NS(id=1, get_member=Mock(return_value=None), fetch_member=AsyncMock())
+        await cog.warning_remove.callback(cog, ctx, user, 1)
+        ctx.send.assert_awaited_once()
+        self.assertIn("no warning", ctx.send.call_args.kwargs["embed"].description)
+
+    async def test_coinflip_ignores_other_members_clicks(self):
+        view = fun.Choice(1)
+        other = NS(user=NS(id=2), response=NS(send_message=AsyncMock()))
+        self.assertFalse(await view.interaction_check(other))
+        owner = NS(user=NS(id=1))
+        self.assertTrue(await view.interaction_check(owner))
+
+    async def test_coinflip_reports_a_missing_pick_instead_of_none(self):
+        cog = Fun(bot=None)
+        message = NS(edit=AsyncMock())
+        expired = NS(wait=AsyncMock(return_value=True), value=None)  # never clicked
+        ctx = capture_context()
+        ctx.author = NS(id=1)
+        with patch.object(fun, "Choice", return_value=expired):
+            ctx.send = AsyncMock(return_value=message)
+            await cog.coinflip.callback(cog, ctx)
+        message.edit.assert_awaited_once()
+        embed = message.edit.call_args.kwargs["embed"]
+        self.assertIn("didn't pick", embed.description)
+
+    async def test_voicelock_sweep_prunes_stale_tries(self):
+        import cogs
+        import cogs.voicelock as voicelock
+
+        # The fake-Discord suite re-execs cogs.* via load_extension; undo
+        # this import afterwards so it doesn't end up with two module
+        # objects (one patched by tests, one actually running).
+        self.addCleanup(sys.modules.pop, "cogs.voicelock", None)
+        self.addCleanup(delattr, cogs, "voicelock")
+
+        cog = voicelock.VoiceLock(NS(store=None, guilds=[]))
+        now = time.monotonic()
+        cog.tries[(31, 2)] = [now - voicelock.COOLDOWN - 60]
+        cog.tries[(31, 3)] = [now]
+        await cog.sweep.coro(cog)
+        self.assertNotIn((31, 2), cog.tries)
+        self.assertIn((31, 3), cog.tries)
