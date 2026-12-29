@@ -1,7 +1,11 @@
 services:
   discord-bot:
+    # Published image (built by the publish workflow on v* tags).
+    # `docker compose pull` fetches a newer one; `docker compose up -d --build`
+    # builds locally instead and ignores the published tag.
+    image: bratgit/thautism-continuum:latest
     build: .
-    image: thautism-continuum
+    restart: unless-stopped
     environment:
       - STORE_PATH=/bot/database/thautism.db
     env_file:

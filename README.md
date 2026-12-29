@@ -139,4 +139,22 @@ The welcomer and moderation cogs read the file directly. Welcomer posts a random
 ## Tests
 `python -m unittest discover -s tests`
 
-Docker also works: `docker compose up -d --build`.
+## Run it with Docker
+
+The compose file runs the bot with `restart: unless-stopped`, so it comes back after crashes and host reboots (as long as the Docker daemon itself starts at boot).
+
+1. Copy `.env.example` to `.env` and fill in `DISCORD_TOKEN` and the rest.
+2. Start it: `docker compose up -d`
+3. After a new release tag: `docker compose pull && docker compose up -d`
+
+Everything the bot remembers lives in SQLite files inside the mounted `./database` folder, so that folder is what you back up:
+
+- `database/database.db` — levels, warns, moderation and settings
+- `database/lovense.db` — Lovense pairings
+- `database/thautism.db` — store records (say-hi, voicelock, temp roles; location set by `STORE_PATH`)
+
+One-line backup, plus your server config:
+
+```
+tar czf backup-$(date +%F).tgz database data/server_config.json
+```
